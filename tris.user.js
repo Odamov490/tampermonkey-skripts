@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         TRIS Ariza Raqamlarini Nusxalash + Tetris & Snake
+// @name         TRIS Ariza Raqamlarini Nusxalash + Tetris, Snake & Shashka
 // @namespace    http://tampermonkey.net/
-// @version      1.6
-// @description  Jadvaldagi dublikatsiz ariza raqamlari va sertifikatlashtirish organi nomini nusxalaydi + rivojlangan Tetris va fotorealistik Iloncha o'yinlari
+// @version      1.7
+// @description  Jadvaldagi dublikatsiz ariza raqamlari va sertifikatlashtirish organi nomini nusxalaydi + Tetris, fotorealistik Iloncha va Shashka o'yinlari
 // @match        *://labaratoriya.tris.uz/*
 // @grant        GM_setClipboard
 // @updateURL    https://raw.githubusercontent.com/Odamov490/tampermonkey-skripts/main/tris.user.js
@@ -210,8 +210,26 @@
         }
     }
 
-    function tetrisOynasiniOch() {
+    function shashkaOynasiniYopish() {
+        const overlay = document.getElementById('tm-checkers-overlay');
+        if (overlay) {
+            overlay.style.display = 'none';
+            if (typeof overlay._tmCleanup === 'function') overlay._tmCleanup();
+        }
+        if (activeKeyHandler) {
+            document.removeEventListener('keydown', activeKeyHandler);
+            activeKeyHandler = null;
+        }
+    }
+
+    function barchaOyinlarniYopish() {
+        tetrisOynasiniYopish();
         snakeOynasiniYopish();
+        shashkaOynasiniYopish();
+    }
+
+    function tetrisOynasiniOch() {
+        barchaOyinlarniYopish();
 
         const existing = document.getElementById('tm-tetris-overlay');
         if (existing) {
@@ -966,7 +984,7 @@
      * Fotorealistik O'rmon Iloni (Viper/Python) Kinematikasi va Render Tizimi
      */
     function snakeOynasiniOch() {
-        tetrisOynasiniYopish();
+        barchaOyinlarniYopish();
 
         const existing = document.getElementById('tm-snake-overlay');
         if (existing) {
@@ -1010,7 +1028,6 @@
             boxSizing: 'border-box'
         });
 
-        // Header
         const header = document.createElement('div');
         Object.assign(header.style, {
             display: 'flex',
@@ -1071,7 +1088,6 @@
         headerBtns.appendChild(closeBtn);
         header.appendChild(headerBtns);
 
-        // Body
         const body = document.createElement('div');
         Object.assign(body.style, {
             display: 'flex',
@@ -1108,7 +1124,6 @@
         const ctx = canvas.getContext('2d');
         boardWrap.appendChild(canvas);
 
-        // Keshlangan o'rmon tuprog'i teksturasi
         const arenaCanvas = document.createElement('canvas');
         arenaCanvas.width = logicalSize;
         arenaCanvas.height = logicalSize;
@@ -1217,7 +1232,6 @@
 
         buildForestFloorTexture(logicalSize);
 
-        // Sidebar
         const sidebar = document.createElement('div');
         Object.assign(sidebar.style, {
             display: 'flex',
@@ -2088,11 +2102,639 @@
         resetGame();
     }
 
+    /**
+     * Shashka (8x8) o'yini: 1 o'yinchi (AI) va 2 o'yinchi rejimlari, majburiy urish va damka
+     */
+    function shashkaOynasiniOch() {
+        barchaOyinlarniYopish();
+
+        const existing = document.getElementById('tm-checkers-overlay');
+        if (existing) {
+            existing.style.display = 'flex';
+            if (typeof existing._tmBindKeys === 'function') existing._tmBindKeys();
+            return;
+        }
+
+        const overlay = document.createElement('div');
+        overlay.id = 'tm-checkers-overlay';
+        Object.assign(overlay.style, {
+            position: 'fixed',
+            inset: '0',
+            backgroundColor: 'rgba(2, 6, 23, 0.82)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: '999999',
+            fontFamily: 'Inter, system-ui, -apple-system, sans-serif'
+        });
+
+        const modal = document.createElement('div');
+        Object.assign(modal.style, {
+            background: 'linear-gradient(145deg, #1e1b18 0%, #141210 60%, #0d0c0b 100%)',
+            color: '#f8fafc',
+            border: '1px solid rgba(217, 119, 6, 0.35)',
+            borderRadius: '16px',
+            padding: '18px 22px 22px',
+            boxShadow: '0 25px 65px rgba(0, 0, 0, 0.78)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '14px',
+            maxWidth: '96vw',
+            maxHeight: '95vh',
+            boxSizing: 'border-box'
+        });
+
+        const header = document.createElement('div');
+        Object.assign(header.style, {
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            paddingBottom: '10px',
+            borderBottom: '1px solid rgba(255, 255, 255, 0.12)'
+        });
+        header.innerHTML = `<strong style="font-size:16px;letter-spacing:0.6px;color:#fbbf24;">♟️ SHASHKA</strong>`;
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.innerText = '✕';
+        Object.assign(closeBtn.style, {
+            background: '#292524',
+            color: '#e7e5e4',
+            border: '1px solid #57534e',
+            borderRadius: '8px',
+            width: '32px',
+            height: '32px',
+            cursor: 'pointer',
+            fontWeight: 'bold'
+        });
+        header.appendChild(closeBtn);
+
+        const body = document.createElement('div');
+        Object.assign(body.style, {
+            display: 'flex',
+            gap: '18px',
+            alignItems: 'flex-start',
+            flexWrap: 'wrap'
+        });
+
+        const SIZE = 8;
+        const CELL = 52;
+        const boardEl = document.createElement('div');
+        Object.assign(boardEl.style, {
+            display: 'grid',
+            gridTemplateColumns: `repeat(${SIZE}, ${CELL}px)`,
+            gridTemplateRows: `repeat(${SIZE}, ${CELL}px)`,
+            border: '3px solid #78350f',
+            borderRadius: '10px',
+            overflow: 'hidden',
+            boxShadow: '0 14px 32px rgba(0, 0, 0, 0.65)',
+            userSelect: 'none'
+        });
+
+        const sidebar = document.createElement('div');
+        Object.assign(sidebar.style, {
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
+            minWidth: '175px',
+            fontSize: '13px'
+        });
+
+        const modeRow = document.createElement('div');
+        Object.assign(modeRow.style, {
+            display: 'flex',
+            gap: '6px'
+        });
+
+        const aiModeBtn = document.createElement('button');
+        aiModeBtn.type = 'button';
+        aiModeBtn.innerText = '1P (AI)';
+
+        const pvpModeBtn = document.createElement('button');
+        pvpModeBtn.type = 'button';
+        pvpModeBtn.innerText = '2P';
+
+        [aiModeBtn, pvpModeBtn].forEach(b => {
+            Object.assign(b.style, {
+                flex: '1',
+                padding: '7px 8px',
+                borderRadius: '8px',
+                border: '1px solid #57534e',
+                cursor: 'pointer',
+                fontWeight: '600',
+                fontSize: '12px'
+            });
+        });
+        modeRow.appendChild(aiModeBtn);
+        modeRow.appendChild(pvpModeBtn);
+
+        const statusBox = document.createElement('div');
+        Object.assign(statusBox.style, {
+            background: 'rgba(41, 37, 36, 0.85)',
+            border: '1px solid rgba(255, 255, 255, 0.12)',
+            padding: '10px 12px',
+            borderRadius: '10px',
+            lineHeight: '1.7'
+        });
+        statusBox.innerHTML = `
+            <div>Navbat: <b id="tm-c-turn" style="color:#fef3c7;">Oqlar</b></div>
+            <div>Oq yutdi: <b id="tm-c-wcap" style="color:#fde68a;">0</b></div>
+            <div>Qora yutdi: <b id="tm-c-bcap" style="color:#cbd5e1;">0</b></div>
+        `;
+
+        const msgBox = document.createElement('div');
+        Object.assign(msgBox.style, {
+            background: 'rgba(120, 53, 15, 0.25)',
+            border: '1px solid rgba(251, 191, 36, 0.28)',
+            color: '#fde68a',
+            padding: '9px 11px',
+            borderRadius: '10px',
+            fontSize: '12px',
+            minHeight: '36px',
+            display: 'flex',
+            alignItems: 'center'
+        });
+
+        const restartBtn = document.createElement('button');
+        restartBtn.type = 'button';
+        restartBtn.innerText = '↻ Yangi o‘yin';
+        Object.assign(restartBtn.style, {
+            padding: '9px 12px',
+            background: 'linear-gradient(135deg, #d97706, #b45309)',
+            color: '#fff',
+            border: 'none',
+            borderRadius: '8px',
+            cursor: 'pointer',
+            fontWeight: '700',
+            fontSize: '12.5px'
+        });
+
+        const ruleBox = document.createElement('div');
+        Object.assign(ruleBox.style, {
+            background: 'rgba(41, 37, 36, 0.55)',
+            border: '1px solid rgba(255, 255, 255, 0.08)',
+            padding: '10px 11px',
+            borderRadius: '10px',
+            fontSize: '11.5px',
+            color: '#d6d3d1',
+            lineHeight: '1.55'
+        });
+        ruleBox.innerHTML = `
+            <div>• Urish imkoniyati bo‘lsa, urish majburiy</div>
+            <div>• Oxirgi qatorga chiqqan dona <b>👑 Damka</b> bo‘ladi</div>
+            <div>• <b>Esc</b> : Yopish</div>
+        `;
+
+        sidebar.appendChild(modeRow);
+        sidebar.appendChild(statusBox);
+        sidebar.appendChild(msgBox);
+        sidebar.appendChild(restartBtn);
+        sidebar.appendChild(ruleBox);
+
+        body.appendChild(boardEl);
+        body.appendChild(sidebar);
+        modal.appendChild(header);
+        modal.appendChild(body);
+        overlay.appendChild(modal);
+        document.body.appendChild(overlay);
+
+        // 'w', 'W' (oq / oq damka), 'b', 'B' (qora / qora damka)
+        let boardState = [];
+        let turn = 'w';
+        let vsAI = true;
+        let selected = null;
+        let validMoves = [];
+        let forcedPiece = null;
+        let whiteCaptured = 0;
+        let blackCaptured = 0;
+        let winner = null;
+        let aiTimer = null;
+
+        function updateModeButtons() {
+            aiModeBtn.style.backgroundColor = vsAI ? '#d97706' : '#292524';
+            aiModeBtn.style.color = vsAI ? '#fff' : '#d6d3d1';
+            pvpModeBtn.style.backgroundColor = !vsAI ? '#d97706' : '#292524';
+            pvpModeBtn.style.color = !vsAI ? '#fff' : '#d6d3d1';
+        }
+
+        function isWhite(p) { return p === 'w' || p === 'W'; }
+        function isBlack(p) { return p === 'b' || p === 'B'; }
+        function isKing(p) { return p === 'W' || p === 'B'; }
+        function ownerOf(p) {
+            if (isWhite(p)) return 'w';
+            if (isBlack(p)) return 'b';
+            return null;
+        }
+        function inBounds(r, c) { return r >= 0 && r < SIZE && c >= 0 && c < SIZE; }
+
+        function createInitialBoard() {
+            const b = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
+            for (let r = 0; r < 3; r++) {
+                for (let c = 0; c < SIZE; c++) {
+                    if ((r + c) % 2 === 1) b[r][c] = 'b';
+                }
+            }
+            for (let r = 5; r < SIZE; r++) {
+                for (let c = 0; c < SIZE; c++) {
+                    if ((r + c) % 2 === 1) b[r][c] = 'w';
+                }
+            }
+            return b;
+        }
+
+        function getMovesForPiece(b, r, c, onlyCaptures = false) {
+            const piece = b[r][c];
+            if (!piece) return [];
+            const player = ownerOf(piece);
+            const king = isKing(piece);
+            const captures = [];
+            const normals = [];
+            const dirs = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+
+            for (const [dr, dc] of dirs) {
+                if (king) {
+                    let cr = r + dr;
+                    let cc = c + dc;
+                    let foundEnemy = null;
+                    while (inBounds(cr, cc)) {
+                        const cell = b[cr][cc];
+                        if (!cell) {
+                            if (foundEnemy) {
+                                captures.push({
+                                    fromR: r, fromC: c,
+                                    toR: cr, toC: cc,
+                                    capR: foundEnemy.r, capC: foundEnemy.c,
+                                    isCapture: true
+                                });
+                            } else if (!onlyCaptures) {
+                                normals.push({
+                                    fromR: r, fromC: c,
+                                    toR: cr, toC: cc,
+                                    capR: -1, capC: -1,
+                                    isCapture: false
+                                });
+                            }
+                        } else {
+                            if (ownerOf(cell) === player) break;
+                            if (foundEnemy) break;
+                            foundEnemy = { r: cr, c: cc };
+                        }
+                        cr += dr;
+                        cc += dc;
+                    }
+                } else {
+                    const mr = r + dr;
+                    const mc = c + dc;
+                    const jr = r + dr * 2;
+                    const jc = c + dc * 2;
+                    if (inBounds(jr, jc) && inBounds(mr, mc) && b[mr][mc] && ownerOf(b[mr][mc]) !== player && !b[jr][jc]) {
+                        captures.push({
+                            fromR: r, fromC: c,
+                            toR: jr, toC: jc,
+                            capR: mr, capC: mc,
+                            isCapture: true
+                        });
+                    }
+
+                    const forwardOk = (player === 'w' && dr === -1) || (player === 'b' && dr === 1);
+                    if (!onlyCaptures && forwardOk && inBounds(mr, mc) && !b[mr][mc]) {
+                        normals.push({
+                            fromR: r, fromC: c,
+                            toR: mr, toC: mc,
+                            capR: -1, capC: -1,
+                            isCapture: false
+                        });
+                    }
+                }
+            }
+
+            return captures.length > 0 ? captures : normals;
+        }
+
+        function getAllLegalMoves(b, player, forcedPos = null) {
+            if (forcedPos) {
+                return getMovesForPiece(b, forcedPos.r, forcedPos.c, true);
+            }
+
+            const allCaptures = [];
+            const allNormals = [];
+
+            for (let r = 0; r < SIZE; r++) {
+                for (let c = 0; c < SIZE; c++) {
+                    if (ownerOf(b[r][c]) === player) {
+                        const pMoves = getMovesForPiece(b, r, c, false);
+                        pMoves.forEach(m => {
+                            if (m.isCapture) allCaptures.push(m);
+                            else allNormals.push(m);
+                        });
+                    }
+                }
+            }
+
+            return allCaptures.length > 0 ? allCaptures : allNormals;
+        }
+
+        function applyMoveToBoard(b, move) {
+            const nextB = b.map(row => [...row]);
+            let piece = nextB[move.fromR][move.fromC];
+            nextB[move.fromR][move.fromC] = null;
+
+            if (move.isCapture && inBounds(move.capR, move.capC)) {
+                nextB[move.capR][move.capC] = null;
+            }
+
+            nextB[move.toR][move.toC] = piece;
+
+            let promoted = false;
+            if (piece === 'w' && move.toR === 0) {
+                nextB[move.toR][move.toC] = 'W';
+                promoted = true;
+            } else if (piece === 'b' && move.toR === SIZE - 1) {
+                nextB[move.toR][move.toC] = 'B';
+                promoted = true;
+            }
+
+            return { nextB, promoted };
+        }
+
+        function checkWinner() {
+            const wMoves = getAllLegalMoves(boardState, 'w', null);
+            const bMoves = getAllLegalMoves(boardState, 'b', null);
+            let wCount = 0;
+            let bCount = 0;
+            for (let r = 0; r < SIZE; r++) {
+                for (let c = 0; c < SIZE; c++) {
+                    if (isWhite(boardState[r][c])) wCount++;
+                    if (isBlack(boardState[r][c])) bCount++;
+                }
+            }
+            if (wCount === 0 || (turn === 'w' && wMoves.length === 0)) {
+                winner = 'b';
+                return true;
+            }
+            if (bCount === 0 || (turn === 'b' && bMoves.length === 0)) {
+                winner = 'w';
+                return true;
+            }
+            return false;
+        }
+
+        function updateUI(customMsg = '') {
+            document.getElementById('tm-c-turn').innerText = turn === 'w' ? 'Oqlar' : (vsAI ? 'Kompyuter (Qora)' : 'Qoralar');
+            document.getElementById('tm-c-wcap').innerText = String(whiteCaptured);
+            document.getElementById('tm-c-bcap').innerText = String(blackCaptured);
+
+            if (winner) {
+                msgBox.innerText = winner === 'w' ? '🏆 Oqlar g‘alaba qozondi!' : '🏆 Qoralar g‘alaba qozondi!';
+                return;
+            }
+            if (customMsg) {
+                msgBox.innerText = customMsg;
+                return;
+            }
+
+            const legal = getAllLegalMoves(boardState, turn, forcedPiece);
+            const mustCapture = legal.some(m => m.isCapture);
+            if (forcedPiece) {
+                msgBox.innerText = 'Davomiy urish imkoniyati bor — shu dona bilan uring!';
+            } else if (mustCapture) {
+                msgBox.innerText = 'Diqqat: raqib donasini urish majburiy!';
+            } else {
+                msgBox.innerText = turn === 'w' ? 'Oq donani tanlang va yuring.' : 'Qora donani tanlang va yuring.';
+            }
+        }
+
+        function executeHumanOrAIMove(move, isAI = false) {
+            const { nextB, promoted } = applyMoveToBoard(boardState, move);
+            boardState = nextB;
+
+            if (move.isCapture) {
+                if (turn === 'w') whiteCaptured++;
+                else blackCaptured++;
+            }
+
+            const moreCaptures = move.isCapture && !promoted
+                ? getMovesForPiece(boardState, move.toR, move.toC, true)
+                : [];
+
+            if (moreCaptures.length > 0) {
+                forcedPiece = { r: move.toR, c: move.toC };
+                selected = isAI ? null : { r: move.toR, c: move.toC };
+                validMoves = isAI ? [] : moreCaptures;
+                renderBoard();
+                updateUI('Ketma-ket urish davom etmoqda!');
+
+                if (isAI && overlay.style.display !== 'none' && !winner) {
+                    clearTimeout(aiTimer);
+                    aiTimer = setTimeout(() => {
+                        const chainMove = moreCaptures[Math.floor(Math.random() * moreCaptures.length)];
+                        executeHumanOrAIMove(chainMove, true);
+                    }, 360);
+                }
+                return;
+            }
+
+            forcedPiece = null;
+            selected = null;
+            validMoves = [];
+            turn = turn === 'w' ? 'b' : 'w';
+
+            checkWinner();
+            renderBoard();
+            updateUI();
+
+            if (!winner && vsAI && turn === 'b' && overlay.style.display !== 'none') {
+                clearTimeout(aiTimer);
+                aiTimer = setTimeout(runAIMove, 420);
+            }
+        }
+
+        function runAIMove() {
+            if (winner || turn !== 'b' || overlay.style.display === 'none') return;
+            const moves = getAllLegalMoves(boardState, 'b', forcedPiece);
+            if (moves.length === 0) {
+                winner = 'w';
+                renderBoard();
+                updateUI();
+                return;
+            }
+
+            // Eng foydali yurishni tanlash (urish va damkaga chiqish ustuvor)
+            const scored = moves.map(m => {
+                let s = m.isCapture ? 25 : 0;
+                if (m.toR === SIZE - 1 && boardState[m.fromR][m.fromC] === 'b') s += 15;
+                if (m.toC === 0 || m.toC === SIZE - 1) s += 3;
+                s += Math.random() * 4;
+                return { move: m, score: s };
+            });
+            scored.sort((a, b) => b.score - a.score);
+            executeHumanOrAIMove(scored[0].move, true);
+        }
+
+        function handleCellClick(r, c) {
+            if (winner) return;
+            if (vsAI && turn === 'b') return;
+
+            const chosenMove = validMoves.find(m => m.toR === r && m.toC === c);
+            if (chosenMove) {
+                executeHumanOrAIMove(chosenMove, false);
+                return;
+            }
+
+            if (forcedPiece) return;
+
+            const piece = boardState[r][c];
+            if (piece && ownerOf(piece) === turn) {
+                const allLegal = getAllLegalMoves(boardState, turn, null);
+                const mustCapture = allLegal.some(m => m.isCapture);
+                const pMoves = getMovesForPiece(boardState, r, c, mustCapture);
+
+                if (pMoves.length === 0) {
+                    selected = { r, c };
+                    validMoves = [];
+                    renderBoard();
+                    updateUI(mustCapture ? 'Bu dona ura olmaydi — urish mumkin bo‘lgan donani tanlang!' : 'Bu dona uchun yurish yo‘q.');
+                    return;
+                }
+
+                selected = { r, c };
+                validMoves = pMoves;
+                renderBoard();
+                updateUI();
+            } else {
+                selected = null;
+                validMoves = [];
+                renderBoard();
+            }
+        }
+
+        function renderBoard() {
+            boardEl.innerHTML = '';
+            for (let r = 0; r < SIZE; r++) {
+                for (let c = 0; c < SIZE; c++) {
+                    const isDarkSquare = (r + c) % 2 === 1;
+                    const cell = document.createElement('div');
+                    Object.assign(cell.style, {
+                        width: `${CELL}px`,
+                        height: `${CELL}px`,
+                        backgroundColor: isDarkSquare ? '#78350f' : '#fef3c7',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        position: 'relative',
+                        cursor: isDarkSquare ? 'pointer' : 'default'
+                    });
+
+                    const isSelected = selected && selected.r === r && selected.c === c;
+                    const isForced = forcedPiece && forcedPiece.r === r && forcedPiece.c === c;
+                    if (isSelected || isForced) {
+                        cell.style.boxShadow = 'inset 0 0 0 3px #38bdf8';
+                    }
+
+                    const moveTarget = validMoves.find(m => m.toR === r && m.toC === c);
+                    if (moveTarget) {
+                        const dot = document.createElement('div');
+                        Object.assign(dot.style, {
+                            width: moveTarget.isCapture ? '22px' : '15px',
+                            height: moveTarget.isCapture ? '22px' : '15px',
+                            borderRadius: '50%',
+                            backgroundColor: moveTarget.isCapture ? 'rgba(239, 68, 68, 0.85)' : 'rgba(34, 197, 94, 0.85)',
+                            border: '2px solid #ffffff',
+                            boxShadow: '0 2px 8px rgba(0,0,0,0.45)',
+                            zIndex: '2'
+                        });
+                        cell.appendChild(dot);
+                    }
+
+                    const piece = boardState[r][c];
+                    if (piece) {
+                        const w = isWhite(piece);
+                        const k = isKing(piece);
+                        const disc = document.createElement('div');
+                        Object.assign(disc.style, {
+                            width: '38px',
+                            height: '38px',
+                            borderRadius: '50%',
+                            background: w
+                                ? 'radial-gradient(circle at 30% 30%, #ffffff, #e5e7eb 65%, #9ca3af)'
+                                : 'radial-gradient(circle at 30% 30%, #4b5563, #1f2937 70%, #090d16)',
+                            border: w ? '2px solid #d1d5db' : '2px solid #030712',
+                            boxShadow: '0 4px 10px rgba(0, 0, 0, 0.55)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            color: w ? '#b45309' : '#fbbf24',
+                            fontWeight: '900',
+                            fontSize: '16px',
+                            zIndex: '1'
+                        });
+                        if (k) disc.innerText = '👑';
+                        cell.appendChild(disc);
+                    }
+
+                    cell.addEventListener('click', () => handleCellClick(r, c));
+                    boardEl.appendChild(cell);
+                }
+            }
+        }
+
+        function resetGame() {
+            clearTimeout(aiTimer);
+            boardState = createInitialBoard();
+            turn = 'w';
+            selected = null;
+            validMoves = [];
+            forcedPiece = null;
+            whiteCaptured = 0;
+            blackCaptured = 0;
+            winner = null;
+            updateModeButtons();
+            renderBoard();
+            updateUI();
+        }
+
+        function handleKey(e) {
+            if (overlay.style.display === 'none') return;
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                shashkaOynasiniYopish();
+            }
+        }
+
+        overlay._tmBindKeys = () => {
+            setActiveKeyHandler(handleKey);
+        };
+
+        overlay._tmCleanup = () => {
+            clearTimeout(aiTimer);
+        };
+
+        aiModeBtn.addEventListener('click', () => {
+            vsAI = true;
+            resetGame();
+        });
+        pvpModeBtn.addEventListener('click', () => {
+            vsAI = false;
+            resetGame();
+        });
+        restartBtn.addEventListener('click', resetGame);
+        closeBtn.addEventListener('click', shashkaOynasiniYopish);
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay) shashkaOynasiniYopish();
+        });
+
+        setActiveKeyHandler(handleKey);
+        resetGame();
+    }
+
     function tugmalarQoshish() {
         if (
             document.getElementById('tm-copy-ariza-btn') ||
             document.getElementById('tm-tetris-btn') ||
-            document.getElementById('tm-snake-btn')
+            document.getElementById('tm-snake-btn') ||
+            document.getElementById('tm-checkers-btn')
         ) return;
 
         const buttons = Array.from(document.querySelectorAll('button, a'));
@@ -2101,6 +2743,15 @@
 
         if (!filtrBtn || !exportBtn) return;
 
+        // 1. Shashka tugmasi — "Filtr" tugmasidan chap tomonda
+        const checkersBtn = document.createElement('button');
+        checkersBtn.id = 'tm-checkers-btn';
+        checkersBtn.type = 'button';
+        checkersBtn.innerText = 'Shashka';
+        birXilDizaynBer(checkersBtn, filtrBtn, '#d97706', '#b45309', '#b45309', 'left');
+        checkersBtn.addEventListener('click', shashkaOynasiniOch);
+
+        // 2. Snake tugmasi — "Filtr" tugmasidan chap tomonda
         const snakeBtn = document.createElement('button');
         snakeBtn.id = 'tm-snake-btn';
         snakeBtn.type = 'button';
@@ -2108,6 +2759,7 @@
         birXilDizaynBer(snakeBtn, filtrBtn, '#0d9488', '#0f766e', '#0f766e', 'left');
         snakeBtn.addEventListener('click', snakeOynasiniOch);
 
+        // 3. Tetris tugmasi — "Filtr" tugmasidan chap tomonda
         const tetrisBtn = document.createElement('button');
         tetrisBtn.id = 'tm-tetris-btn';
         tetrisBtn.type = 'button';
@@ -2115,9 +2767,11 @@
         birXilDizaynBer(tetrisBtn, filtrBtn, '#4f46e5', '#4338ca', '#4338ca', 'left');
         tetrisBtn.addEventListener('click', tetrisOynasiniOch);
 
+        filtrBtn.parentNode.insertBefore(checkersBtn, filtrBtn);
         filtrBtn.parentNode.insertBefore(snakeBtn, filtrBtn);
         filtrBtn.parentNode.insertBefore(tetrisBtn, filtrBtn);
 
+        // 4. Arizalarni nusxalash tugmasi — "Export" tugmasidan o'ng tomonda
         const copyBtn = document.createElement('button');
         copyBtn.id = 'tm-copy-ariza-btn';
         copyBtn.type = 'button';
