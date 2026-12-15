@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         TRIS Ariza Raqamlarini Nusxalash + Tetris, Snake, Shashka & 2048
 // @namespace    http://tampermonkey.net/
-// @version      2.0
-// @description  Jadvaldagi dublikatsiz ariza raqamlari va sertifikatlashtirish organi nomini nusxalaydi + Tetris, Iloncha, Shashka va 2048 o'yinlari (qisman kattalashtirish + Full Screen)
+// @version      2.1
+// @description  Jadvaldagi dublikatsiz ariza raqamlari va sertifikatlashtirish organi nomini nusxalaydi + mukammal Tetris, Iloncha (Snake), Shashka va 2048 o'yinlari (qisman kattalashtirish + Full Screen)
 // @match        *://labaratoriya.tris.uz/*
 // @grant        GM_setClipboard
 // @updateURL    https://raw.githubusercontent.com/Odamov490/tampermonkey-skripts/main/tris.user.js
@@ -167,7 +167,6 @@
                     }
                 }
             } catch (_) {
-                // Fullscreen bloklangan holatda ham oynani kattalashtirish ishlashi uchun zaxira
                 scaleIdx = scaleIdx === scales.length - 1 ? 1 : scales.length - 1;
                 applyScale();
             }
@@ -274,7 +273,7 @@
     }
 
     /**
-     * 1. TETRIS O'YINI
+     * 1. MUKAMMAL TETRIS O'YINI (Ghost piece, Next piece preview, Hold piece, Hard drop, Level, Combo & Gradient/Glow grafikalar)
      */
     function tetrisOynasiniOch() {
         barchaOyinlarniYopish();
@@ -291,8 +290,8 @@
         Object.assign(overlay.style, {
             position: 'fixed',
             inset: '0',
-            backgroundColor: 'rgba(2, 6, 23, 0.85)',
-            backdropFilter: 'blur(6px)',
+            backgroundColor: 'rgba(2, 6, 23, 0.86)',
+            backdropFilter: 'blur(7px)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -304,12 +303,12 @@
         const modal = document.createElement('div');
         Object.assign(modal.style, {
             position: 'relative',
-            background: 'linear-gradient(145deg, #0f172a 0%, #111827 55%, #090d16 100%)',
+            background: 'radial-gradient(circle at 20% 0%, #172554 0%, #0f172a 48%, #070b14 100%)',
             color: '#f8fafc',
-            border: '1px solid rgba(99, 102, 241, 0.35)',
-            borderRadius: '16px',
+            border: '1px solid rgba(129, 140, 248, 0.35)',
+            borderRadius: '18px',
             padding: '18px 22px 22px',
-            boxShadow: '0 25px 65px rgba(0, 0, 0, 0.75)',
+            boxShadow: '0 25px 70px rgba(0, 0, 0, 0.8), 0 0 40px rgba(79, 70, 229, 0.22)',
             display: 'flex',
             flexDirection: 'column',
             gap: '14px',
@@ -326,15 +325,15 @@
             justifyContent: 'space-between',
             gap: '10px',
             paddingBottom: '10px',
-            borderBottom: '1px solid rgba(148, 163, 184, 0.15)',
+            borderBottom: '1px solid rgba(148, 163, 184, 0.16)',
             flexWrap: 'wrap'
         });
 
         const titleWrap = document.createElement('div');
-        titleWrap.innerHTML = `<strong style="font-size:16px;letter-spacing:0.6px;color:#93c5fd;">🎮 TETRIS</strong>`;
+        titleWrap.innerHTML = `<strong style="font-size:17px;letter-spacing:0.6px;background:linear-gradient(90deg,#38bdf8,#a855f7,#f472b6);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">🎮 TETRIS PRO</strong>`;
 
         const rightControls = document.createElement('div');
-        Object.assign(rightControls.style, { display: 'flex', alignItems: 'center', gap: '6px' });
+        Object.assign(rightControls.style, { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' });
 
         const closeBtn = document.createElement('button');
         closeBtn.type = 'button';
@@ -353,29 +352,69 @@
         const winCtrl = createWindowControls(overlay, modal, 'tm_tetris_scale');
         rightControls.appendChild(winCtrl.element);
         rightControls.appendChild(closeBtn);
-
         header.appendChild(titleWrap);
         header.appendChild(rightControls);
 
         const body = document.createElement('div');
-        Object.assign(body.style, { display: 'flex', gap: '18px', alignItems: 'flex-start', flexWrap: 'wrap' });
+        Object.assign(body.style, { display: 'flex', gap: '16px', alignItems: 'flex-start', flexWrap: 'wrap' });
 
-        const canvas = document.createElement('canvas');
         const COLS = 10;
         const ROWS = 20;
-        const BLOCK = 27;
+        const BLOCK = 28;
+        const canvas = document.createElement('canvas');
         canvas.width = COLS * BLOCK;
         canvas.height = ROWS * BLOCK;
-        Object.assign(canvas.style, { backgroundColor: '#030712', borderRadius: '9px', display: 'block' });
+        Object.assign(canvas.style, {
+            backgroundColor: '#030712',
+            borderRadius: '11px',
+            display: 'block',
+            border: '1px solid rgba(99, 102, 241, 0.3)',
+            boxShadow: 'inset 0 0 24px rgba(15, 23, 42, 0.9)'
+        });
         const ctx = canvas.getContext('2d');
 
         const sidebar = document.createElement('div');
-        Object.assign(sidebar.style, { display: 'flex', flexDirection: 'column', gap: '10px', minWidth: '155px', fontSize: '13px' });
+        Object.assign(sidebar.style, {
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '9px',
+            minWidth: '155px',
+            maxWidth: '175px',
+            fontSize: '12.5px'
+        });
+
+        const miniRow = document.createElement('div');
+        Object.assign(miniRow.style, { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' });
+
+        function makeMiniBox(labelText, canvasId) {
+            const box = document.createElement('div');
+            Object.assign(box.style, {
+                background: 'rgba(15, 23, 42, 0.8)',
+                border: '1px solid rgba(148, 163, 184, 0.16)',
+                borderRadius: '10px',
+                padding: '6px',
+                textAlign: 'center'
+            });
+            box.innerHTML = `<div style="font-size:10px;color:#94a3b8;text-transform:uppercase;margin-bottom:4px;">${labelText}</div>`;
+            const c = document.createElement('canvas');
+            c.id = canvasId;
+            c.width = 64;
+            c.height = 52;
+            c.style.display = 'block';
+            c.style.margin = '0 auto';
+            box.appendChild(c);
+            return { box, canvas: c, ctx: c.getContext('2d') };
+        }
+
+        const holdBox = makeMiniBox('Hold (C)', 'tm-t-hold');
+        const nextBox = makeMiniBox('Keyingi', 'tm-t-next');
+        miniRow.appendChild(holdBox.box);
+        miniRow.appendChild(nextBox.box);
 
         const statsBox = document.createElement('div');
         Object.assign(statsBox.style, {
-            background: 'rgba(30, 41, 59, 0.72)',
-            border: '1px solid rgba(148, 163, 184, 0.14)',
+            background: 'rgba(15, 23, 42, 0.8)',
+            border: '1px solid rgba(148, 163, 184, 0.16)',
             borderRadius: '10px',
             padding: '10px 12px',
             lineHeight: '1.75'
@@ -383,6 +422,7 @@
         statsBox.innerHTML = `
             <div>Ball: <b id="tm-t-score" style="color:#38bdf8;">0</b></div>
             <div>Rekord: <b id="tm-t-best" style="color:#facc15;">0</b></div>
+            <div>Daraja: <b id="tm-t-level" style="color:#c084fc;">1</b></div>
             <div>Qator: <b id="tm-t-lines" style="color:#4ade80;">0</b></div>
         `;
 
@@ -391,7 +431,7 @@
         pauseBtn.innerText = '⏸ Pauza';
         Object.assign(pauseBtn.style, {
             padding: '8px 10px',
-            backgroundColor: '#334155',
+            backgroundColor: '#1e293b',
             color: '#f8fafc',
             border: '1px solid #475569',
             borderRadius: '8px',
@@ -402,7 +442,7 @@
 
         const restartBtn = document.createElement('button');
         restartBtn.type = 'button';
-        restartBtn.innerText = '↻ Yangi';
+        restartBtn.innerText = '↻ Yangi o‘yin';
         Object.assign(restartBtn.style, {
             padding: '8px 10px',
             background: 'linear-gradient(135deg, #16a34a, #15803d)',
@@ -410,27 +450,30 @@
             border: 'none',
             borderRadius: '8px',
             cursor: 'pointer',
-            fontWeight: '600',
+            fontWeight: '700',
             fontSize: '12px'
         });
 
         const helpBox = document.createElement('div');
         Object.assign(helpBox.style, {
-            background: 'rgba(30, 41, 59, 0.55)',
-            border: '1px solid rgba(148, 163, 184, 0.12)',
+            background: 'rgba(15, 23, 42, 0.65)',
+            border: '1px solid rgba(148, 163, 184, 0.14)',
             padding: '9px 11px',
             borderRadius: '10px',
-            fontSize: '11.5px',
+            fontSize: '11px',
             color: '#cbd5e1',
             lineHeight: '1.6'
         });
         helpBox.innerHTML = `
             <div><b>← / →</b> : Chap / O‘ng</div>
-            <div><b>↑</b> : Aylantirish</div>
-            <div><b>↓</b> : Pastga</div>
+            <div><b>↑ / X</b> : Aylantirish</div>
+            <div><b>↓</b> : Sekin pastga</div>
+            <div><b>Space</b> : Tez tashlash</div>
+            <div><b>C / Shift</b> : Saqlash (Hold)</div>
             <div><b>P</b> : Pauza</div>
         `;
 
+        sidebar.appendChild(miniRow);
         sidebar.appendChild(statsBox);
         sidebar.appendChild(pauseBtn);
         sidebar.appendChild(restartBtn);
@@ -442,33 +485,57 @@
         overlay.appendChild(modal);
         document.body.appendChild(overlay);
 
-        const SHAPES = [
-            [[1, 1, 1, 1]],
-            [[1, 1], [1, 1]],
-            [[0, 1, 0], [1, 1, 1]],
-            [[1, 0, 0], [1, 1, 1]],
-            [[0, 0, 1], [1, 1, 1]],
-            [[0, 1, 1], [1, 1, 0]],
-            [[1, 1, 0], [0, 1, 1]]
+        const PIECES = [
+            { name: 'I', matrix: [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]], main: '#06b6d4', light: '#67e8f9', dark: '#0e7490' },
+            { name: 'O', matrix: [[1,1],[1,1]], main: '#eab308', light: '#fde047', dark: '#a16207' },
+            { name: 'T', matrix: [[0,1,0],[1,1,1],[0,0,0]], main: '#a855f7', light: '#d8b4fe', dark: '#7e22ce' },
+            { name: 'J', matrix: [[1,0,0],[1,1,1],[0,0,0]], main: '#3b82f6', light: '#93c5fd', dark: '#1d4ed8' },
+            { name: 'L', matrix: [[0,0,1],[1,1,1],[0,0,0]], main: '#f97316', light: '#fdba74', dark: '#c2410c' },
+            { name: 'S', matrix: [[0,1,1],[1,1,0],[0,0,0]], main: '#22c55e', light: '#86efac', dark: '#15803d' },
+            { name: 'Z', matrix: [[1,1,0],[0,1,1],[0,0,0]], main: '#ef4444', light: '#fca5a5', dark: '#b91c1c' }
         ];
-        const COLORS = ['#06b6d4', '#eab308', '#a855f7', '#3b82f6', '#f97316', '#22c55e', '#ef4444'];
 
-        let board, current, score, bestScore, lines, dropCounter, dropInterval, lastTime, animId, gameOver, paused;
+        let board, current, nextPiece, holdPiece, canHold, bag, score, bestScore, lines, level, dropCounter, dropInterval, lastTime, animId, gameOver, paused;
         bestScore = Number(localStorage.getItem('tm_tetris_best') || 0);
 
         const createBoard = () => Array.from({ length: ROWS }, () => Array(COLS).fill(null));
-        const randomPiece = () => {
-            const i = Math.floor(Math.random() * SHAPES.length);
-            const matrix = SHAPES[i].map(r => [...r]);
-            return { matrix, color: COLORS[i], x: Math.floor(COLS / 2) - Math.floor(matrix[0].length / 2), y: 0 };
-        };
 
-        function collide(b, p) {
-            for (let y = 0; y < p.matrix.length; y++) {
-                for (let x = 0; x < p.matrix[y].length; x++) {
-                    if (p.matrix[y][x]) {
-                        const nx = p.x + x;
-                        const ny = p.y + y;
+        function refillBag() {
+            const indices = [0, 1, 2, 3, 4, 5, 6];
+            for (let i = indices.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [indices[i], indices[j]] = [indices[j], indices[i]];
+            }
+            bag.push(...indices);
+        }
+
+        function createPieceFromType(typeIdx) {
+            const tpl = PIECES[typeIdx];
+            const matrix = tpl.matrix.map(r => [...r]);
+            return {
+                typeIdx,
+                matrix,
+                main: tpl.main,
+                light: tpl.light,
+                dark: tpl.dark,
+                x: Math.floor(COLS / 2) - Math.floor(matrix[0].length / 2),
+                y: typeIdx === 0 ? -1 : 0
+            };
+        }
+
+        function drawPiece(p) {
+            if (!bag.length) refillBag();
+            const idx = bag.shift();
+            if (bag.length < 4) refillBag();
+            return createPieceFromType(idx);
+        }
+
+        function collide(b, p, testX = p.x, testY = p.y, testMatrix = p.matrix) {
+            for (let y = 0; y < testMatrix.length; y++) {
+                for (let x = 0; x < testMatrix[y].length; x++) {
+                    if (testMatrix[y][x]) {
+                        const nx = testX + x;
+                        const ny = testY + y;
                         if (nx < 0 || nx >= COLS || ny >= ROWS) return true;
                         if (ny >= 0 && b[ny][nx]) return true;
                     }
@@ -479,12 +546,26 @@
 
         function merge(b, p) {
             p.matrix.forEach((row, y) => row.forEach((v, x) => {
-                if (v && p.y + y >= 0) b[p.y + y][p.x + x] = p.color;
+                if (v && p.y + y >= 0) {
+                    b[p.y + y][p.x + x] = { main: p.main, light: p.light, dark: p.dark };
+                }
             }));
         }
 
-        function rotate(m) {
+        function rotateMatrix(m) {
             return m[0].map((_, c) => m.map(r => r[c]).reverse());
+        }
+
+        function tryRotate() {
+            const rotated = rotateMatrix(current.matrix);
+            const kicks = [0, -1, 1, -2, 2];
+            for (const dx of kicks) {
+                if (!collide(board, current, current.x + dx, current.y, rotated)) {
+                    current.matrix = rotated;
+                    current.x += dx;
+                    return;
+                }
+            }
         }
 
         function clearLines() {
@@ -497,61 +578,202 @@
                     y++;
                 }
             }
-            if (cleared) {
-                score += cleared * 100;
+            if (cleared > 0) {
+                const linePoints = [0, 100, 300, 500, 800];
+                score += (linePoints[cleared] || cleared * 200) * level;
                 lines += cleared;
+                level = Math.floor(lines / 10) + 1;
                 if (score > bestScore) {
                     bestScore = score;
                     localStorage.setItem('tm_tetris_best', String(bestScore));
                 }
-                dropInterval = Math.max(120, 750 - lines * 25);
+                dropInterval = Math.max(95, 760 - (level - 1) * 65);
                 updateStats();
             }
         }
 
         function updateStats() {
-            document.getElementById('tm-t-score').innerText = score;
-            document.getElementById('tm-t-best').innerText = bestScore;
-            document.getElementById('tm-t-lines').innerText = lines;
+            document.getElementById('tm-t-score').innerText = score.toLocaleString();
+            document.getElementById('tm-t-best').innerText = bestScore.toLocaleString();
+            document.getElementById('tm-t-level').innerText = String(level);
+            document.getElementById('tm-t-lines').innerText = String(lines);
         }
 
-        function stepDown() {
+        function spawnNextPiece() {
+            current = nextPiece;
+            nextPiece = drawPiece();
+            canHold = true;
+            if (collide(board, current)) {
+                gameOver = true;
+            }
+            drawMini(nextBox.ctx, nextBox.canvas, nextPiece);
+            drawMini(holdBox.ctx, holdBox.canvas, holdPiece);
+        }
+
+        function holdCurrentPiece() {
+            if (!canHold || gameOver || paused) return;
+            if (!holdPiece) {
+                holdPiece = createPieceFromType(current.typeIdx);
+                spawnNextPiece();
+            } else {
+                const prevHoldIdx = holdPiece.typeIdx;
+                holdPiece = createPieceFromType(current.typeIdx);
+                current = createPieceFromType(prevHoldIdx);
+                if (collide(board, current)) {
+                    gameOver = true;
+                }
+            }
+            canHold = false;
+            drawMini(holdBox.ctx, holdBox.canvas, holdPiece);
+        }
+
+        function stepDown(manual = false) {
             current.y++;
             if (collide(board, current)) {
                 current.y--;
                 merge(board, current);
                 clearLines();
-                current = randomPiece();
-                if (collide(board, current)) gameOver = true;
+                spawnNextPiece();
+            } else if (manual) {
+                score += 1;
+                if (score > bestScore) {
+                    bestScore = score;
+                    localStorage.setItem('tm_tetris_best', String(bestScore));
+                }
+                updateStats();
             }
             dropCounter = 0;
         }
 
-        function draw() {
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            for (let y = 0; y < ROWS; y++) {
-                for (let x = 0; x < COLS; x++) {
-                    if (board[y][x]) {
-                        ctx.fillStyle = board[y][x];
-                        ctx.fillRect(x * BLOCK + 1, y * BLOCK + 1, BLOCK - 2, BLOCK - 2);
+        function hardDrop() {
+            if (gameOver || paused) return;
+            let dropped = 0;
+            while (!collide(board, current, current.x, current.y + 1)) {
+                current.y++;
+                dropped++;
+            }
+            if (dropped > 0) {
+                score += dropped * 2;
+                if (score > bestScore) {
+                    bestScore = score;
+                    localStorage.setItem('tm_tetris_best', String(bestScore));
+                }
+                updateStats();
+            }
+            merge(board, current);
+            clearLines();
+            spawnNextPiece();
+            dropCounter = 0;
+        }
+
+        function drawBevelBlock(targetCtx, px, py, size, cellData, alpha = 1, isGhost = false) {
+            targetCtx.save();
+            targetCtx.globalAlpha = alpha;
+            if (isGhost) {
+                targetCtx.strokeStyle = cellData.light;
+                targetCtx.lineWidth = 1.5;
+                targetCtx.setLineDash([3, 2]);
+                targetCtx.strokeRect(px + 2, py + 2, size - 4, size - 4);
+                targetCtx.fillStyle = cellData.main;
+                targetCtx.globalAlpha = 0.16;
+                targetCtx.fillRect(px + 2, py + 2, size - 4, size - 4);
+                targetCtx.restore();
+                return;
+            }
+
+            const grad = targetCtx.createLinearGradient(px, py, px + size, py + size);
+            grad.addColorStop(0, cellData.light);
+            grad.addColorStop(0.55, cellData.main);
+            grad.addColorStop(1, cellData.dark);
+
+            targetCtx.fillStyle = grad;
+            targetCtx.beginPath();
+            targetCtx.roundRect(px + 1, py + 1, size - 2, size - 2, 5);
+            targetCtx.fill();
+
+            targetCtx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+            targetCtx.fillRect(px + 3, py + 2, size - 6, 3);
+            targetCtx.restore();
+        }
+
+        function drawMini(mCtx, mCanvas, piece) {
+            mCtx.clearRect(0, 0, mCanvas.width, mCanvas.height);
+            if (!piece) return;
+            const bSize = 12;
+            const rows = piece.matrix.length;
+            const cols = piece.matrix[0].length;
+            const startX = Math.floor((mCanvas.width - cols * bSize) / 2);
+            const startY = Math.floor((mCanvas.height - rows * bSize) / 2);
+
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    if (piece.matrix[r][c]) {
+                        drawBevelBlock(mCtx, startX + c * bSize, startY + r * bSize, bSize, piece, 1, false);
                     }
                 }
             }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Katak chiziqlari
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
+            ctx.lineWidth = 1;
+            for (let x = 1; x < COLS; x++) {
+                ctx.beginPath();
+                ctx.moveTo(x * BLOCK, 0);
+                ctx.lineTo(x * BLOCK, canvas.height);
+                ctx.stroke();
+            }
+            for (let y = 1; y < ROWS; y++) {
+                ctx.beginPath();
+                ctx.moveTo(0, y * BLOCK);
+                ctx.lineTo(canvas.width, y * BLOCK);
+                ctx.stroke();
+            }
+
+            // O'rnatilgan bloklar
+            for (let y = 0; y < ROWS; y++) {
+                for (let x = 0; x < COLS; x++) {
+                    if (board[y][x]) {
+                        drawBevelBlock(ctx, x * BLOCK, y * BLOCK, BLOCK, board[y][x], 1, false);
+                    }
+                }
+            }
+
+            // Ghost (tushish mo'ljali) va aktiv figura
             if (current && !gameOver) {
+                let ghostY = current.y;
+                while (!collide(board, current, current.x, ghostY + 1)) {
+                    ghostY++;
+                }
+
                 current.matrix.forEach((row, dy) => row.forEach((v, dx) => {
-                    if (v) {
-                        ctx.fillStyle = current.color;
-                        ctx.fillRect((current.x + dx) * BLOCK + 1, (current.y + dy) * BLOCK + 1, BLOCK - 2, BLOCK - 2);
+                    if (v && ghostY + dy >= 0) {
+                        drawBevelBlock(ctx, (current.x + dx) * BLOCK, (ghostY + dy) * BLOCK, BLOCK, current, 1, true);
+                    }
+                }));
+
+                current.matrix.forEach((row, dy) => row.forEach((v, dx) => {
+                    if (v && current.y + dy >= 0) {
+                        drawBevelBlock(ctx, (current.x + dx) * BLOCK, (current.y + dy) * BLOCK, BLOCK, current, 1, false);
                     }
                 }));
             }
+
             if (paused || gameOver) {
-                ctx.fillStyle = 'rgba(2,6,23,0.78)';
+                ctx.fillStyle = 'rgba(2, 6, 23, 0.8)';
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
                 ctx.fillStyle = '#f8fafc';
-                ctx.font = 'bold 20px sans-serif';
+                ctx.font = 'bold 22px Inter, sans-serif';
                 ctx.textAlign = 'center';
-                ctx.fillText(gameOver ? 'O‘YIN TUGADI!' : 'PAUZA', canvas.width / 2, canvas.height / 2);
+                ctx.fillText(gameOver ? 'O‘YIN TUGADI!' : 'PAUZA', canvas.width / 2, canvas.height / 2 - 6);
+                if (gameOver) {
+                    ctx.font = '13px Inter, sans-serif';
+                    ctx.fillStyle = '#94a3b8';
+                    ctx.fillText(`Ball: ${score.toLocaleString()}`, canvas.width / 2, canvas.height / 2 + 20);
+                }
             }
         }
 
@@ -561,7 +783,7 @@
             lastTime = time;
             if (!gameOver && !paused) {
                 dropCounter += dt;
-                if (dropCounter > dropInterval) stepDown();
+                if (dropCounter > dropInterval) stepDown(false);
             }
             draw();
             animId = requestAnimationFrame(loop);
@@ -576,32 +798,47 @@
 
         function handleKey(e) {
             if (overlay.style.display === 'none') return;
-            if (['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp', ' '].includes(e.key)) e.preventDefault();
+            const k = e.key.toLowerCase();
+            if (['arrowleft', 'arrowright', 'arrowdown', 'arrowup', ' '].includes(e.key)) e.preventDefault();
             if (e.key === 'Escape') { tetrisOynasiniYopish(); return; }
-            if (e.key.toLowerCase() === 'p') { togglePause(); return; }
+            if (k === 'p') { togglePause(); return; }
             if (gameOver || paused) return;
-            if (e.key === 'ArrowLeft') { current.x--; if (collide(board, current)) current.x++; }
-            else if (e.key === 'ArrowRight') { current.x++; if (collide(board, current)) current.x--; }
-            else if (e.key === 'ArrowDown') stepDown();
-            else if (e.key === 'ArrowUp') {
-                const old = current.matrix;
-                current.matrix = rotate(current.matrix);
-                if (collide(board, current)) current.matrix = old;
+
+            if (e.key === 'ArrowLeft') {
+                if (!collide(board, current, current.x - 1, current.y)) current.x--;
+            } else if (e.key === 'ArrowRight') {
+                if (!collide(board, current, current.x + 1, current.y)) current.x++;
+            } else if (e.key === 'ArrowDown') {
+                stepDown(true);
+            } else if (e.key === 'ArrowUp' || k === 'x') {
+                tryRotate();
+            } else if (e.key === ' ') {
+                hardDrop();
+            } else if (k === 'c' || e.key === 'Shift') {
+                holdCurrentPiece();
             }
         }
 
         function resetGame() {
             board = createBoard();
-            current = randomPiece();
+            bag = [];
+            refillBag();
+            nextPiece = drawPiece();
+            holdPiece = null;
+            canHold = true;
+            current = drawPiece();
             score = 0;
             lines = 0;
+            level = 1;
             dropCounter = 0;
-            dropInterval = 750;
+            dropInterval = 760;
             lastTime = performance.now();
             gameOver = false;
             paused = false;
             pauseBtn.innerText = '⏸ Pauza';
             updateStats();
+            drawMini(nextBox.ctx, nextBox.canvas, nextPiece);
+            drawMini(holdBox.ctx, holdBox.canvas, holdPiece);
             setActiveKeyHandler(handleKey);
             cancelAnimationFrame(animId);
             animId = requestAnimationFrame(loop);
@@ -625,7 +862,7 @@
     }
 
     /**
-     * 2. SNAKE (ILONCHA) O'YINI
+     * 2. MUKAMMAL SNAKE (ILONCHA) O'YINI (Silliq bosh, ko'zlar, yaltiroq olma, tezlik tanlash, devor/erkin rejim va grafiklar)
      */
     function snakeOynasiniOch() {
         barchaOyinlarniYopish();
@@ -637,7 +874,7 @@
         }
 
         const gridSize = 20;
-        const size = 400;
+        const size = 420;
         const tile = size / gridSize;
 
         const overlay = document.createElement('div');
@@ -645,22 +882,24 @@
         Object.assign(overlay.style, {
             position: 'fixed',
             inset: '0',
-            backgroundColor: 'rgba(9,12,8,0.85)',
+            backgroundColor: 'rgba(6, 10, 6, 0.86)',
             backdropFilter: 'blur(7px)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             zIndex: '999999',
+            fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
             padding: '12px'
         });
 
         const modal = document.createElement('div');
         Object.assign(modal.style, {
-            background: '#121810',
+            background: 'radial-gradient(circle at 20% 0%, #1c2818 0%, #11170e 55%, #090d08 100%)',
             color: '#f4f6f0',
-            border: '1px solid rgba(163,177,138,0.28)',
-            borderRadius: '16px',
+            border: '1px solid rgba(163, 177, 138, 0.32)',
+            borderRadius: '18px',
             padding: '18px 22px',
+            boxShadow: '0 24px 70px rgba(0, 0, 0, 0.82)',
             display: 'flex',
             flexDirection: 'column',
             gap: '12px',
@@ -675,12 +914,14 @@
             justifyContent: 'space-between',
             alignItems: 'center',
             gap: '10px',
-            flexWrap: 'wrap'
+            flexWrap: 'wrap',
+            paddingBottom: '8px',
+            borderBottom: '1px solid rgba(163, 177, 138, 0.16)'
         });
-        header.innerHTML = `<strong style="color:#ccd5ae;font-size:16px;">🐍 ILONCHA</strong>`;
+        header.innerHTML = `<strong style="color:#d8e2bc;font-size:17px;letter-spacing:0.4px;">🐍 ILONCHA PRO</strong>`;
 
         const rightControls = document.createElement('div');
-        Object.assign(rightControls.style, { display: 'flex', alignItems: 'center', gap: '6px' });
+        Object.assign(rightControls.style, { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' });
 
         const closeBtn = document.createElement('button');
         closeBtn.type = 'button';
@@ -688,7 +929,7 @@
         Object.assign(closeBtn.style, {
             background: '#253022',
             color: '#fff',
-            border: '1px solid rgba(163,177,138,0.3)',
+            border: '1px solid rgba(163,177,138,0.35)',
             borderRadius: '7px',
             width: '30px',
             height: '30px',
@@ -702,22 +943,71 @@
         header.appendChild(rightControls);
 
         const body = document.createElement('div');
-        Object.assign(body.style, { display: 'flex', gap: '14px', alignItems: 'flex-start', flexWrap: 'wrap' });
+        Object.assign(body.style, { display: 'flex', gap: '16px', alignItems: 'flex-start', flexWrap: 'wrap' });
 
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
-        Object.assign(canvas.style, { background: '#1a2116', borderRadius: '10px', border: '1px solid #33412b' });
+        Object.assign(canvas.style, {
+            background: '#151c12',
+            borderRadius: '12px',
+            border: '1px solid rgba(163, 177, 138, 0.28)',
+            boxShadow: 'inset 0 0 25px rgba(0, 0, 0, 0.65)',
+            display: 'block'
+        });
         const ctx = canvas.getContext('2d');
 
         const side = document.createElement('div');
-        Object.assign(side.style, { display: 'flex', flexDirection: 'column', gap: '10px', minWidth: '145px', fontSize: '13px' });
+        Object.assign(side.style, { display: 'flex', flexDirection: 'column', gap: '9px', minWidth: '155px', fontSize: '12.5px' });
         side.innerHTML = `
-            <div style="background:#1e291c;padding:10px;border-radius:10px;line-height:1.75;">
+            <div style="background:rgba(30,41,28,0.85);border:1px solid rgba(163,177,138,0.18);padding:10px 12px;border-radius:10px;line-height:1.75;">
                 <div>Ball: <b id="tm-s-score" style="color:#b5c99a;">0</b></div>
                 <div>Rekord: <b id="tm-s-best" style="color:#dda15e;">0</b></div>
+                <div>Uzunlik: <b id="tm-s-len" style="color:#90e0ef;">3</b></div>
             </div>
         `;
+
+        const speedSelect = document.createElement('select');
+        Object.assign(speedSelect.style, {
+            padding: '7px 9px',
+            borderRadius: '8px',
+            border: '1px solid rgba(163,177,138,0.28)',
+            background: '#1e291c',
+            color: '#f4f6f0',
+            fontSize: '12px',
+            cursor: 'pointer'
+        });
+        [
+            { label: 'Tezlik: Sekin', ms: 165 },
+            { label: 'Tezlik: Oddiy', ms: 120 },
+            { label: 'Tezlik: Tez', ms: 85 }
+        ].forEach(sp => {
+            const opt = document.createElement('option');
+            opt.value = String(sp.ms);
+            opt.innerText = sp.label;
+            speedSelect.appendChild(opt);
+        });
+        speedSelect.value = '120';
+
+        const wallSelect = document.createElement('select');
+        Object.assign(wallSelect.style, {
+            padding: '7px 9px',
+            borderRadius: '8px',
+            border: '1px solid rgba(163,177,138,0.28)',
+            background: '#1e291c',
+            color: '#f4f6f0',
+            fontSize: '12px',
+            cursor: 'pointer'
+        });
+        [
+            { val: 'wall', text: 'Rejim: Devor (Yutqazish)' },
+            { val: 'wrap', text: 'Rejim: Portal (O‘tib o‘tish)' }
+        ].forEach(w => {
+            const opt = document.createElement('option');
+            opt.value = w.val;
+            opt.innerText = w.text;
+            wallSelect.appendChild(opt);
+        });
 
         const pauseBtn = document.createElement('button');
         pauseBtn.type = 'button';
@@ -725,7 +1015,7 @@
         Object.assign(pauseBtn.style, {
             padding: '8px',
             borderRadius: '8px',
-            border: '1px solid rgba(163,177,138,0.3)',
+            border: '1px solid rgba(163,177,138,0.35)',
             cursor: 'pointer',
             background: '#253022',
             color: '#f4f6f0',
@@ -735,20 +1025,39 @@
 
         const restartBtn = document.createElement('button');
         restartBtn.type = 'button';
-        restartBtn.innerText = '↻ Qayta';
+        restartBtn.innerText = '↻ Qayta boshlash';
         Object.assign(restartBtn.style, {
             padding: '8px',
             borderRadius: '8px',
             border: 'none',
             cursor: 'pointer',
-            background: '#a3b18a',
-            color: '#131a11',
+            background: 'linear-gradient(135deg, #a3b18a, #7f9164)',
+            color: '#11180e',
             fontWeight: '700',
             fontSize: '12px'
         });
 
+        const helpBox = document.createElement('div');
+        Object.assign(helpBox.style, {
+            background: 'rgba(30,41,28,0.6)',
+            border: '1px solid rgba(163,177,138,0.14)',
+            padding: '8px 10px',
+            borderRadius: '10px',
+            fontSize: '11px',
+            color: '#cbd5c0',
+            lineHeight: '1.55'
+        });
+        helpBox.innerHTML = `
+            <div><b>← ↑ ↓ →</b> / <b>WASD</b> : Yurish</div>
+            <div><b>P</b> : Pauza</div>
+            <div><b>Esc</b> : Chiqish</div>
+        `;
+
+        side.appendChild(speedSelect);
+        side.appendChild(wallSelect);
         side.appendChild(pauseBtn);
         side.appendChild(restartBtn);
+        side.appendChild(helpBox);
         body.appendChild(canvas);
         body.appendChild(side);
         modal.appendChild(header);
@@ -756,62 +1065,166 @@
         overlay.appendChild(modal);
         document.body.appendChild(overlay);
 
-        let snake, dir, food, score, best, gameOver, paused, timer;
+        let snake, dir, dirQueue, food, score, best, gameOver, paused, timer, pulsePhase;
         best = Number(localStorage.getItem('iloncha_rekord') || 0);
+        pulsePhase = 0;
 
         function placeFood() {
             while (true) {
                 const x = Math.floor(Math.random() * gridSize);
                 const y = Math.floor(Math.random() * gridSize);
-                if (!snake.some(s => s.x === x && s.y === y)) { food = { x, y }; return; }
+                if (!snake.some(s => s.x === x && s.y === y)) {
+                    food = { x, y };
+                    return;
+                }
             }
         }
 
         function updateUI() {
-            document.getElementById('tm-s-score').innerText = score;
-            document.getElementById('tm-s-best').innerText = best;
+            document.getElementById('tm-s-score').innerText = score.toLocaleString();
+            document.getElementById('tm-s-best').innerText = best.toLocaleString();
+            document.getElementById('tm-s-len').innerText = String(snake ? snake.length : 3);
         }
 
         function draw() {
+            pulsePhase += 0.14;
             ctx.clearRect(0, 0, size, size);
-            ctx.fillStyle = '#e63946';
+
+            // Maydon shaxmat / katak naqshi
+            for (let r = 0; r < gridSize; r++) {
+                for (let c = 0; c < gridSize; c++) {
+                    ctx.fillStyle = (r + c) % 2 === 0 ? 'rgba(255,255,255,0.015)' : 'rgba(0,0,0,0.08)';
+                    ctx.fillRect(c * tile, r * tile, tile, tile);
+                }
+            }
+
+            // Yaltiroq olma
+            const cx = (food.x + 0.5) * tile;
+            const cy = (food.y + 0.5) * tile;
+            const pulse = 1 + Math.sin(pulsePhase) * 0.08;
+            const radius = tile * 0.38 * pulse;
+
+            ctx.save();
+            ctx.shadowColor = 'rgba(239, 68, 68, 0.75)';
+            ctx.shadowBlur = 12;
+            const appleGrad = ctx.createRadialGradient(cx - radius * 0.3, cy - radius * 0.3, radius * 0.1, cx, cy, radius);
+            appleGrad.addColorStop(0, '#ff6b6b');
+            appleGrad.addColorStop(0.65, '#e63946');
+            appleGrad.addColorStop(1, '#9b1c26');
+            ctx.fillStyle = appleGrad;
             ctx.beginPath();
-            ctx.arc((food.x + 0.5) * tile, (food.y + 0.5) * tile, tile * 0.38, 0, Math.PI * 2);
+            ctx.arc(cx, cy, radius, 0, Math.PI * 2);
             ctx.fill();
 
-            snake.forEach((s, i) => {
-                ctx.fillStyle = i === 0 ? '#ccd5ae' : '#8a9b6e';
-                ctx.fillRect(s.x * tile + 1, s.y * tile + 1, tile - 2, tile - 2);
-            });
+            // Bargcha
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#52b788';
+            ctx.beginPath();
+            ctx.ellipse(cx + radius * 0.35, cy - radius * 0.95, radius * 0.32, radius * 0.16, -0.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // Ilon tanasi (dumdan boshga qarab rang o'tishi)
+            for (let i = snake.length - 1; i >= 0; i--) {
+                const seg = snake[i];
+                const x = seg.x * tile + 1.5;
+                const y = seg.y * tile + 1.5;
+                const w = tile - 3;
+                const ratio = i / Math.max(1, snake.length - 1);
+
+                ctx.fillStyle = i === 0
+                    ? '#e9edc9'
+                    : `rgb(${Math.round(181 - ratio * 65)}, ${Math.round(201 - ratio * 55)}, ${Math.round(154 - ratio * 45)})`;
+
+                ctx.beginPath();
+                ctx.roundRect(x, y, w, w, i === 0 ? 7 : 5);
+                ctx.fill();
+
+                if (i === 0) {
+                    // Ko'zlar yo'nalishga qarab
+                    const hcx = seg.x * tile + tile / 2;
+                    const hcy = seg.y * tile + tile / 2;
+                    const perpX = -dir.y * 4.5;
+                    const perpY = dir.x * 4.5;
+                    const fwdX = dir.x * 3.5;
+                    const fwdY = dir.y * 3.5;
+
+                    ctx.fillStyle = '#11180e';
+                    [[perpX, perpY], [-perpX, -perpY]].forEach(([ox, oy]) => {
+                        ctx.beginPath();
+                        ctx.arc(hcx + fwdX + ox, hcy + fwdY + oy, 2.5, 0, Math.PI * 2);
+                        ctx.fill();
+                    });
+                }
+            }
 
             if (paused || gameOver) {
-                ctx.fillStyle = 'rgba(0,0,0,0.72)';
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.74)';
                 ctx.fillRect(0, 0, size, size);
-                ctx.fillStyle = '#fff';
-                ctx.font = 'bold 20px sans-serif';
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 22px Inter, sans-serif';
                 ctx.textAlign = 'center';
-                ctx.fillText(gameOver ? 'O‘YIN TUGADI!' : 'PAUZA', size / 2, size / 2);
+                ctx.fillText(gameOver ? 'O‘YIN TUGADI!' : 'PAUZA', size / 2, size / 2 - 6);
+                if (gameOver) {
+                    ctx.font = '13px Inter, sans-serif';
+                    ctx.fillStyle = '#cbd5c0';
+                    ctx.fillText(`Ball: ${score} | Uzunlik: ${snake.length}`, size / 2, size / 2 + 20);
+                }
             }
         }
 
         function tick() {
-            if (gameOver || paused || overlay.style.display === 'none') return;
-            const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
-            if (head.x < 0 || head.x >= gridSize || head.y < 0 || head.y >= gridSize || snake.some(s => s.x === head.x && s.y === head.y)) {
+            if (gameOver || paused || overlay.style.display === 'none') {
+                if (!gameOver && overlay.style.display !== 'none') draw();
+                return;
+            }
+
+            if (dirQueue.length > 0) {
+                dir = dirQueue.shift();
+            }
+
+            let nx = snake[0].x + dir.x;
+            let ny = snake[0].y + dir.y;
+
+            if (wallSelect.value === 'wrap') {
+                nx = (nx + gridSize) % gridSize;
+                ny = (ny + gridSize) % gridSize;
+            } else if (nx < 0 || nx >= gridSize || ny < 0 || ny >= gridSize) {
                 gameOver = true;
                 draw();
                 return;
             }
-            snake.unshift(head);
-            if (head.x === food.x && head.y === food.y) {
+
+            const willEat = nx === food.x && ny === food.y;
+            const bodyToCheck = willEat ? snake : snake.slice(0, -1);
+
+            if (bodyToCheck.some(s => s.x === nx && s.y === ny)) {
+                gameOver = true;
+                draw();
+                return;
+            }
+
+            snake.unshift({ x: nx, y: ny });
+            if (willEat) {
                 score += 10;
-                if (score > best) { best = score; localStorage.setItem('iloncha_rekord', String(best)); }
+                if (score > best) {
+                    best = score;
+                    localStorage.setItem('iloncha_rekord', String(best));
+                }
                 updateUI();
                 placeFood();
             } else {
                 snake.pop();
+                updateUI();
             }
+
             draw();
+        }
+
+        function restartTimer() {
+            clearInterval(timer);
+            const ms = Number(speedSelect.value) || 120;
+            timer = setInterval(tick, ms);
         }
 
         function togglePause() {
@@ -828,16 +1241,24 @@
             if (e.key === 'Escape') { snakeOynasiniYopish(); return; }
             if (k === 'p') { togglePause(); return; }
             if (gameOver || paused) return;
-            if ((k === 'arrowup' || k === 'w') && dir.y !== 1) dir = { x: 0, y: -1 };
-            else if ((k === 'arrowdown' || k === 's') && dir.y !== -1) dir = { x: 0, y: 1 };
-            else if ((k === 'arrowleft' || k === 'a') && dir.x !== 1) dir = { x: -1, y: 0 };
-            else if ((k === 'arrowright' || k === 'd') && dir.x !== -1) dir = { x: 1, y: 0 };
+
+            const lastPlannedDir = dirQueue.length > 0 ? dirQueue[dirQueue.length - 1] : dir;
+            let candidate = null;
+
+            if ((k === 'arrowup' || k === 'w') && lastPlannedDir.y !== 1) candidate = { x: 0, y: -1 };
+            else if ((k === 'arrowdown' || k === 's') && lastPlannedDir.y !== -1) candidate = { x: 0, y: 1 };
+            else if ((k === 'arrowleft' || k === 'a') && lastPlannedDir.x !== 1) candidate = { x: -1, y: 0 };
+            else if ((k === 'arrowright' || k === 'd') && lastPlannedDir.x !== -1) candidate = { x: 1, y: 0 };
+
+            if (candidate && (candidate.x !== lastPlannedDir.x || candidate.y !== lastPlannedDir.y) && dirQueue.length < 2) {
+                dirQueue.push(candidate);
+            }
         }
 
         function resetGame() {
-            clearInterval(timer);
             snake = [{ x: 10, y: 10 }, { x: 9, y: 10 }, { x: 8, y: 10 }];
             dir = { x: 1, y: 0 };
+            dirQueue = [];
             score = 0;
             gameOver = false;
             paused = false;
@@ -846,18 +1267,18 @@
             updateUI();
             draw();
             setActiveKeyHandler(handleKey);
-            timer = setInterval(tick, 130);
+            restartTimer();
         }
 
         overlay._tmPause = () => { paused = true; pauseBtn.innerText = '▶ Davom'; clearInterval(timer); };
         overlay._tmResume = () => {
             if (!gameOver) { paused = false; pauseBtn.innerText = '⏸ Pauza'; }
             setActiveKeyHandler(handleKey);
-            clearInterval(timer);
-            timer = setInterval(tick, 130);
+            restartTimer();
         };
         overlay._tmExitFull = winCtrl.exitFullscreenIfNeeded;
 
+        speedSelect.addEventListener('change', restartTimer);
         closeBtn.addEventListener('click', snakeOynasiniYopish);
         overlay.addEventListener('click', (e) => { if (e.target === overlay) snakeOynasiniYopish(); });
         pauseBtn.addEventListener('click', togglePause);
@@ -1074,7 +1495,7 @@
         header.innerHTML = `<strong style="font-size:17px;letter-spacing:0.5px;color:#f59e0b;">⬤ SHASHKA</strong>`;
 
         const rightControls = document.createElement('div');
-        Object.assign(rightControls.style, { display: 'flex', alignItems: 'center', gap: '6px' });
+        Object.assign(rightControls.style, { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' });
 
         const closeBtn = document.createElement('button');
         closeBtn.type = 'button';
