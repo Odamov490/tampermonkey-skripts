@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TRIS Ariza Raqamlarini Nusxalash + Tetris, Snake, Shashka & 2048
 // @namespace    http://tampermonkey.net/
-// @version      2.5
+// @version      2.6
 // @description  Jadvaldagi dublikatsiz ariza raqamlari va sertifikatlashtirish organi nomini nusxalaydi + Fotorealistik Iloncha (Snake), Tetris, Shashka va 2048 o'yinlari (qisman kattalashtirish + Full Screen)
 // @match        *://labaratoriya.tris.uz/*
 // @grant        GM_setClipboard
@@ -3694,7 +3694,11 @@
 
     function closeGamesDropdown() {
         const dd = document.getElementById('tm-games-dropdown');
-        if (dd) dd.style.display = 'none';
+        if (dd) {
+            dd.style.display = 'none';
+            dd.style.opacity = '0';
+            dd.style.transform = 'translateX(10px)';
+        }
     }
 
     function tugmalarQoshish() {
@@ -3727,34 +3731,31 @@
             Object.assign(dropdown.style, {
                 position: 'fixed',
                 display: 'none',
-                flexDirection: 'column',
-                gap: '4px',
-                minWidth: '175px',
-                padding: '6px',
-                background: '#0f172a',
-                border: '1px solid rgba(148, 163, 184, 0.25)',
-                borderRadius: '12px',
-                boxShadow: '0 14px 36px rgba(0, 0, 0, 0.45)',
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '4px 6px',
+                background: 'rgba(15, 23, 42, 0.96)',
+                border: '1px solid rgba(148, 163, 184, 0.28)',
+                borderRadius: '10px',
+                boxShadow: '0 10px 28px rgba(0, 0, 0, 0.45)',
                 zIndex: '999998',
+                whiteSpace: 'nowrap',
+                opacity: '0',
+                transform: 'translateX(10px)',
+                transition: 'opacity 0.16s ease, transform 0.16s ease',
                 fontFamily: 'system-ui, -apple-system, sans-serif'
             });
 
-            const menuTitle = document.createElement('div');
-            menuTitle.innerText = "O'YINLAR";
-            Object.assign(menuTitle.style, {
-                fontSize: '10px',
-                fontWeight: '700',
-                letterSpacing: '0.8px',
-                color: '#94a3b8',
-                padding: '4px 10px 2px'
-            });
-            dropdown.appendChild(menuTitle);
+            const fComputed = window.getComputedStyle(filtrBtn);
+            const fRect = filtrBtn.getBoundingClientRect();
+            const btnHeight = fRect.height > 0 ? `${fRect.height}px` : fComputed.height;
 
             const gamesList = [
-                { id: 'tm-tetris-btn', label: '🧱  Tetris', color: '#818cf8', onClick: tetrisOynasiniOch },
-                { id: 'tm-snake-btn', label: '🐍  Snake', color: '#2dd4bf', onClick: snakeOynasiniOch },
-                { id: 'tm-checkers-btn', label: '♟  Shashka', color: '#fbbf24', onClick: shashkaOynasiniOch },
-                { id: 'tm-2048-btn', label: '🔢  2048', color: '#a78bfa', onClick: game2048OynasiniOch }
+                { id: 'tm-2048-btn', label: '2048', bg: '#7c3aed', hover: '#6d28d9', onClick: game2048OynasiniOch },
+                { id: 'tm-checkers-btn', label: 'Shashka', bg: '#d97706', hover: '#b45309', onClick: shashkaOynasiniOch },
+                { id: 'tm-snake-btn', label: 'Snake', bg: '#0d9488', hover: '#0f766e', onClick: snakeOynasiniOch },
+                { id: 'tm-tetris-btn', label: 'Tetris', bg: '#4f46e5', hover: '#4338ca', onClick: tetrisOynasiniOch }
             ];
 
             gamesList.forEach(item => {
@@ -3763,26 +3764,29 @@
                 itemBtn.type = 'button';
                 itemBtn.innerText = item.label;
                 Object.assign(itemBtn.style, {
-                    display: 'flex',
+                    display: 'inline-flex',
                     alignItems: 'center',
-                    width: '100%',
-                    textAlign: 'left',
-                    padding: '8px 10px',
-                    background: 'transparent',
-                    color: '#f1f5f9',
-                    border: 'none',
-                    borderLeft: `3px solid ${item.color}`,
-                    borderRadius: '8px',
-                    fontSize: '13px',
-                    fontWeight: '600',
+                    justifyContent: 'center',
+                    height: btnHeight,
+                    minHeight: btnHeight,
+                    padding: '0 12px',
+                    backgroundColor: item.bg,
+                    color: '#ffffff',
+                    border: `1px solid ${item.hover}`,
+                    borderRadius: fComputed.borderRadius || '6px',
+                    fontFamily: fComputed.fontFamily,
+                    fontSize: fComputed.fontSize || '12.5px',
+                    fontWeight: fComputed.fontWeight || '600',
+                    lineHeight: '1',
                     cursor: 'pointer',
+                    whiteSpace: 'nowrap',
                     transition: 'background-color 0.15s'
                 });
                 itemBtn.addEventListener('mouseover', () => {
-                    itemBtn.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
+                    itemBtn.style.backgroundColor = item.hover;
                 });
                 itemBtn.addEventListener('mouseout', () => {
-                    itemBtn.style.backgroundColor = 'transparent';
+                    itemBtn.style.backgroundColor = item.bg;
                 });
                 itemBtn.addEventListener('click', (e) => {
                     e.stopPropagation();
@@ -3804,10 +3808,19 @@
             }
             const rect = menuBtn.getBoundingClientRect();
             dropdown.style.display = 'flex';
-            const ddWidth = dropdown.offsetWidth || 175;
-            const left = Math.max(8, Math.min(rect.left, window.innerWidth - ddWidth - 8));
-            dropdown.style.top = `${rect.bottom + 6}px`;
+            const ddWidth = dropdown.offsetWidth || 290;
+            const ddHeight = dropdown.offsetHeight || rect.height || 36;
+            const top = Math.max(8, Math.min(rect.top + (rect.height - ddHeight) / 2, window.innerHeight - ddHeight - 8));
+            const leftCandidate = rect.left - ddWidth - 8;
+            const left = leftCandidate >= 8
+                ? leftCandidate
+                : Math.max(8, Math.min(rect.right + 8, window.innerWidth - ddWidth - 8));
+            dropdown.style.top = `${top}px`;
             dropdown.style.left = `${left}px`;
+            requestAnimationFrame(() => {
+                dropdown.style.opacity = '1';
+                dropdown.style.transform = 'translateX(0)';
+            });
         });
 
         if (!gamesMenuListenersBound) {
@@ -3824,6 +3837,7 @@
                 if (e.key === 'Escape') closeGamesDropdown();
             });
             window.addEventListener('resize', closeGamesDropdown);
+            window.addEventListener('scroll', closeGamesDropdown, { passive: true });
         }
 
         filtrBtn.parentNode.insertBefore(menuBtn, filtrBtn);
