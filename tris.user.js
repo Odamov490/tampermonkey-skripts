@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         TRIS Ariza Raqamlarini Nusxalash + Tetris, Snake, Shashka & 2048
 // @namespace    http://tampermonkey.net/
-// @version      1.9
-// @description  Jadvaldagi dublikatsiz ariza raqamlari va sertifikatlashtirish organi nomini nusxalaydi + Tetris, Iloncha, Shashka va 2048 o'yinlari
+// @version      2.0
+// @description  Jadvaldagi dublikatsiz ariza raqamlari va sertifikatlashtirish organi nomini nusxalaydi + Tetris, Iloncha, Shashka va 2048 o'yinlari (qisman kattalashtirish + Full Screen)
 // @match        *://labaratoriya.tris.uz/*
 // @grant        GM_setClipboard
 // @updateURL    https://raw.githubusercontent.com/Odamov490/tampermonkey-skripts/main/tris.user.js
@@ -61,11 +61,166 @@
         };
     }
 
+    /**
+     * Har bir o'yin oynasi uchun qisman kattalashtirish (scale) va Full Screen boshqaruvi
+     */
+    function createWindowControls(overlay, modal, storageKey, onResizeCallback) {
+        const scales = [0.85, 1.0, 1.2, 1.4];
+        let scaleIdx = Number(localStorage.getItem(storageKey) ?? 1);
+        if (scaleIdx < 0 || scaleIdx >= scales.length) scaleIdx = 1;
+
+        const wrap = document.createElement('div');
+        Object.assign(wrap.style, {
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '5px'
+        });
+
+        const btnStyle = {
+            background: 'rgba(30, 41, 59, 0.9)',
+            color: '#e2e8f0',
+            border: '1px solid rgba(148, 163, 184, 0.3)',
+            borderRadius: '7px',
+            height: '30px',
+            padding: '0 8px',
+            cursor: 'pointer',
+            fontSize: '11.5px',
+            fontWeight: '700',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            userSelect: 'none'
+        };
+
+        const zoomOutBtn = document.createElement('button');
+        zoomOutBtn.type = 'button';
+        zoomOutBtn.innerText = '🔍-';
+        zoomOutBtn.title = 'Qisman kichraytirish';
+        Object.assign(zoomOutBtn.style, btnStyle);
+
+        const zoomLabelBtn = document.createElement('button');
+        zoomLabelBtn.type = 'button';
+        zoomLabelBtn.title = '100% ga qaytarish';
+        Object.assign(zoomLabelBtn.style, btnStyle);
+
+        const zoomInBtn = document.createElement('button');
+        zoomInBtn.type = 'button';
+        zoomInBtn.innerText = '🔍+';
+        zoomInBtn.title = 'Qisman kattalashtirish';
+        Object.assign(zoomInBtn.style, btnStyle);
+
+        const fullBtn = document.createElement('button');
+        fullBtn.type = 'button';
+        fullBtn.innerText = '⛶ Full';
+        fullBtn.title = 'To‘liq ekran (Full Screen)';
+        Object.assign(fullBtn.style, {
+            ...btnStyle,
+            background: 'rgba(37, 99, 235, 0.25)',
+            border: '1px solid rgba(96, 165, 250, 0.45)',
+            color: '#bfdbfe'
+        });
+
+        function isFullscreenActive() {
+            return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+        }
+
+        function applyScale() {
+            const s = scales[scaleIdx];
+            zoomLabelBtn.innerText = `${Math.round(s * 100)}%`;
+            localStorage.setItem(storageKey, String(scaleIdx));
+
+            if (isFullscreenActive()) {
+                modal.style.transform = `scale(${Math.max(1, s)})`;
+                modal.style.transformOrigin = 'center center';
+            } else {
+                modal.style.transform = s === 1 ? '' : `scale(${s})`;
+                modal.style.transformOrigin = 'center center';
+            }
+
+            if (typeof onResizeCallback === 'function') {
+                requestAnimationFrame(onResizeCallback);
+            }
+        }
+
+        function syncFullscreenUI() {
+            const active = isFullscreenActive();
+            fullBtn.innerText = active ? '🗗 Exit' : '⛶ Full';
+            fullBtn.style.background = active ? 'rgba(22, 163, 74, 0.35)' : 'rgba(37, 99, 235, 0.25)';
+            fullBtn.style.borderColor = active ? 'rgba(74, 222, 128, 0.6)' : 'rgba(96, 165, 250, 0.45)';
+            applyScale();
+        }
+
+        async function toggleFullscreen() {
+            try {
+                if (!isFullscreenActive()) {
+                    const target = overlay;
+                    if (target.requestFullscreen) {
+                        await target.requestFullscreen();
+                    } else if (target.webkitRequestFullscreen) {
+                        target.webkitRequestFullscreen();
+                    }
+                } else {
+                    if (document.exitFullscreen) {
+                        await document.exitFullscreen();
+                    } else if (document.webkitExitFullscreen) {
+                        document.webkitExitFullscreen();
+                    }
+                }
+            } catch (_) {
+                // Fullscreen bloklangan holatda ham oynani kattalashtirish ishlashi uchun zaxira
+                scaleIdx = scaleIdx === scales.length - 1 ? 1 : scales.length - 1;
+                applyScale();
+            }
+        }
+
+        zoomOutBtn.addEventListener('click', () => {
+            if (scaleIdx > 0) {
+                scaleIdx--;
+                applyScale();
+            }
+        });
+
+        zoomLabelBtn.addEventListener('click', () => {
+            scaleIdx = 1;
+            applyScale();
+        });
+
+        zoomInBtn.addEventListener('click', () => {
+            if (scaleIdx < scales.length - 1) {
+                scaleIdx++;
+                applyScale();
+            }
+        });
+
+        fullBtn.addEventListener('click', toggleFullscreen);
+        document.addEventListener('fullscreenchange', syncFullscreenUI);
+        document.addEventListener('webkitfullscreenchange', syncFullscreenUI);
+
+        applyScale();
+        wrap.appendChild(zoomOutBtn);
+        wrap.appendChild(zoomLabelBtn);
+        wrap.appendChild(zoomInBtn);
+        wrap.appendChild(fullBtn);
+
+        return {
+            element: wrap,
+            exitFullscreenIfNeeded: async () => {
+                try {
+                    if (isFullscreenActive()) {
+                        if (document.exitFullscreen) await document.exitFullscreen();
+                        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+                    }
+                } catch (_) {}
+            }
+        };
+    }
+
     function snakeOynasiniYopish() {
         const overlay = document.getElementById('tm-snake-overlay');
         if (overlay) {
             overlay.style.display = 'none';
             if (typeof overlay._tmPause === 'function') overlay._tmPause();
+            if (typeof overlay._tmExitFull === 'function') overlay._tmExitFull();
         }
         if (activeKeyHandler) {
             document.removeEventListener('keydown', activeKeyHandler);
@@ -78,6 +233,7 @@
         if (overlay) {
             overlay.style.display = 'none';
             if (typeof overlay._tmPause === 'function') overlay._tmPause();
+            if (typeof overlay._tmExitFull === 'function') overlay._tmExitFull();
         }
         if (activeKeyHandler) {
             document.removeEventListener('keydown', activeKeyHandler);
@@ -90,6 +246,7 @@
         if (overlay) {
             overlay.style.display = 'none';
             if (typeof overlay._tmCleanup === 'function') overlay._tmCleanup();
+            if (typeof overlay._tmExitFull === 'function') overlay._tmExitFull();
         }
         if (activeKeyHandler) {
             document.removeEventListener('keydown', activeKeyHandler);
@@ -101,6 +258,7 @@
         const overlay = document.getElementById('tm-2048-overlay');
         if (overlay) {
             overlay.style.display = 'none';
+            if (typeof overlay._tmExitFull === 'function') overlay._tmExitFull();
         }
         if (activeKeyHandler) {
             document.removeEventListener('keydown', activeKeyHandler);
@@ -115,6 +273,9 @@
         game2048OynasiniYopish();
     }
 
+    /**
+     * 1. TETRIS O'YINI
+     */
     function tetrisOynasiniOch() {
         barchaOyinlarniYopish();
 
@@ -130,13 +291,14 @@
         Object.assign(overlay.style, {
             position: 'fixed',
             inset: '0',
-            backgroundColor: 'rgba(2, 6, 23, 0.82)',
+            backgroundColor: 'rgba(2, 6, 23, 0.85)',
             backdropFilter: 'blur(6px)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             zIndex: '999999',
-            fontFamily: 'Inter, system-ui, -apple-system, sans-serif'
+            fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
+            padding: '12px'
         });
 
         const modal = document.createElement('div');
@@ -146,14 +308,14 @@
             color: '#f8fafc',
             border: '1px solid rgba(99, 102, 241, 0.35)',
             borderRadius: '16px',
-            padding: '18px 22px 24px',
-            boxShadow: '0 25px 65px rgba(0, 0, 0, 0.75), 0 0 35px rgba(79, 70, 229, 0.18)',
+            padding: '18px 22px 22px',
+            boxShadow: '0 25px 65px rgba(0, 0, 0, 0.75)',
             display: 'flex',
             flexDirection: 'column',
             gap: '14px',
             maxWidth: '96vw',
             maxHeight: '95vh',
-            overflow: 'hidden',
+            overflow: 'auto',
             boxSizing: 'border-box'
         });
 
@@ -162,31 +324,38 @@
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '14px',
+            gap: '10px',
             paddingBottom: '10px',
-            borderBottom: '1px solid rgba(148, 163, 184, 0.15)'
+            borderBottom: '1px solid rgba(148, 163, 184, 0.15)',
+            flexWrap: 'wrap'
         });
 
         const titleWrap = document.createElement('div');
-        Object.assign(titleWrap.style, { display: 'flex', alignItems: 'center', gap: '10px' });
         titleWrap.innerHTML = `<strong style="font-size:16px;letter-spacing:0.6px;color:#93c5fd;">🎮 TETRIS</strong>`;
+
+        const rightControls = document.createElement('div');
+        Object.assign(rightControls.style, { display: 'flex', alignItems: 'center', gap: '6px' });
 
         const closeBtn = document.createElement('button');
         closeBtn.type = 'button';
         closeBtn.innerText = '✕';
         Object.assign(closeBtn.style, {
-            background: 'rgba(30, 41, 59, 0.85)',
+            background: 'rgba(30, 41, 59, 0.9)',
             color: '#cbd5e1',
-            border: '1px solid rgba(148, 163, 184, 0.25)',
-            borderRadius: '8px',
-            width: '32px',
-            height: '32px',
+            border: '1px solid rgba(148, 163, 184, 0.3)',
+            borderRadius: '7px',
+            width: '30px',
+            height: '30px',
             cursor: 'pointer',
             fontWeight: 'bold'
         });
 
+        const winCtrl = createWindowControls(overlay, modal, 'tm_tetris_scale');
+        rightControls.appendChild(winCtrl.element);
+        rightControls.appendChild(closeBtn);
+
         header.appendChild(titleWrap);
-        header.appendChild(closeBtn);
+        header.appendChild(rightControls);
 
         const body = document.createElement('div');
         Object.assign(body.style, { display: 'flex', gap: '18px', alignItems: 'flex-start', flexWrap: 'wrap' });
@@ -201,7 +370,7 @@
         const ctx = canvas.getContext('2d');
 
         const sidebar = document.createElement('div');
-        Object.assign(sidebar.style, { display: 'flex', flexDirection: 'column', gap: '10px', minWidth: '150px', fontSize: '13px' });
+        Object.assign(sidebar.style, { display: 'flex', flexDirection: 'column', gap: '10px', minWidth: '155px', fontSize: '13px' });
 
         const statsBox = document.createElement('div');
         Object.assign(statsBox.style, {
@@ -217,6 +386,20 @@
             <div>Qator: <b id="tm-t-lines" style="color:#4ade80;">0</b></div>
         `;
 
+        const pauseBtn = document.createElement('button');
+        pauseBtn.type = 'button';
+        pauseBtn.innerText = '⏸ Pauza';
+        Object.assign(pauseBtn.style, {
+            padding: '8px 10px',
+            backgroundColor: '#334155',
+            color: '#f8fafc',
+            border: '1px solid #475569',
+            borderRadius: '8px',
+            cursor: 'pointer',
+            fontWeight: '600',
+            fontSize: '12px'
+        });
+
         const restartBtn = document.createElement('button');
         restartBtn.type = 'button';
         restartBtn.innerText = '↻ Yangi';
@@ -231,8 +414,27 @@
             fontSize: '12px'
         });
 
+        const helpBox = document.createElement('div');
+        Object.assign(helpBox.style, {
+            background: 'rgba(30, 41, 59, 0.55)',
+            border: '1px solid rgba(148, 163, 184, 0.12)',
+            padding: '9px 11px',
+            borderRadius: '10px',
+            fontSize: '11.5px',
+            color: '#cbd5e1',
+            lineHeight: '1.6'
+        });
+        helpBox.innerHTML = `
+            <div><b>← / →</b> : Chap / O‘ng</div>
+            <div><b>↑</b> : Aylantirish</div>
+            <div><b>↓</b> : Pastga</div>
+            <div><b>P</b> : Pauza</div>
+        `;
+
         sidebar.appendChild(statsBox);
+        sidebar.appendChild(pauseBtn);
         sidebar.appendChild(restartBtn);
+        sidebar.appendChild(helpBox);
         body.appendChild(canvas);
         body.appendChild(sidebar);
         modal.appendChild(header);
@@ -343,13 +545,13 @@
                     }
                 }));
             }
-            if (gameOver) {
+            if (paused || gameOver) {
                 ctx.fillStyle = 'rgba(2,6,23,0.78)';
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
                 ctx.fillStyle = '#f8fafc';
                 ctx.font = 'bold 20px sans-serif';
                 ctx.textAlign = 'center';
-                ctx.fillText('O‘YIN TUGADI!', canvas.width / 2, canvas.height / 2);
+                ctx.fillText(gameOver ? 'O‘YIN TUGADI!' : 'PAUZA', canvas.width / 2, canvas.height / 2);
             }
         }
 
@@ -365,10 +567,18 @@
             animId = requestAnimationFrame(loop);
         }
 
+        function togglePause() {
+            if (gameOver) return;
+            paused = !paused;
+            pauseBtn.innerText = paused ? '▶ Davom' : '⏸ Pauza';
+            draw();
+        }
+
         function handleKey(e) {
             if (overlay.style.display === 'none') return;
             if (['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp', ' '].includes(e.key)) e.preventDefault();
             if (e.key === 'Escape') { tetrisOynasiniYopish(); return; }
+            if (e.key.toLowerCase() === 'p') { togglePause(); return; }
             if (gameOver || paused) return;
             if (e.key === 'ArrowLeft') { current.x--; if (collide(board, current)) current.x++; }
             else if (e.key === 'ArrowRight') { current.x++; if (collide(board, current)) current.x--; }
@@ -390,27 +600,33 @@
             lastTime = performance.now();
             gameOver = false;
             paused = false;
+            pauseBtn.innerText = '⏸ Pauza';
             updateStats();
             setActiveKeyHandler(handleKey);
             cancelAnimationFrame(animId);
             animId = requestAnimationFrame(loop);
         }
 
-        overlay._tmPause = () => { paused = true; cancelAnimationFrame(animId); };
+        overlay._tmPause = () => { paused = true; pauseBtn.innerText = '▶ Davom'; cancelAnimationFrame(animId); };
         overlay._tmResume = () => {
-            if (!gameOver) paused = false;
+            if (!gameOver) { paused = false; pauseBtn.innerText = '⏸ Pauza'; }
             lastTime = performance.now();
             setActiveKeyHandler(handleKey);
             cancelAnimationFrame(animId);
             animId = requestAnimationFrame(loop);
         };
+        overlay._tmExitFull = winCtrl.exitFullscreenIfNeeded;
 
         closeBtn.addEventListener('click', tetrisOynasiniYopish);
         overlay.addEventListener('click', (e) => { if (e.target === overlay) tetrisOynasiniYopish(); });
+        pauseBtn.addEventListener('click', togglePause);
         restartBtn.addEventListener('click', resetGame);
         resetGame();
     }
 
+    /**
+     * 2. SNAKE (ILONCHA) O'YINI
+     */
     function snakeOynasiniOch() {
         barchaOyinlarniYopish();
         const existing = document.getElementById('tm-snake-overlay');
@@ -427,30 +643,66 @@
         const overlay = document.createElement('div');
         overlay.id = 'tm-snake-overlay';
         Object.assign(overlay.style, {
-            position: 'fixed', inset: '0', backgroundColor: 'rgba(9,12,8,0.85)',
-            backdropFilter: 'blur(7px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: '999999'
+            position: 'fixed',
+            inset: '0',
+            backgroundColor: 'rgba(9,12,8,0.85)',
+            backdropFilter: 'blur(7px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: '999999',
+            padding: '12px'
         });
 
         const modal = document.createElement('div');
         Object.assign(modal.style, {
-            background: '#121810', color: '#f4f6f0', border: '1px solid rgba(163,177,138,0.28)',
-            borderRadius: '16px', padding: '18px 22px', display: 'flex', flexDirection: 'column', gap: '12px'
+            background: '#121810',
+            color: '#f4f6f0',
+            border: '1px solid rgba(163,177,138,0.28)',
+            borderRadius: '16px',
+            padding: '18px 22px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '12px',
+            maxWidth: '96vw',
+            maxHeight: '95vh',
+            overflow: 'auto'
         });
 
         const header = document.createElement('div');
-        Object.assign(header.style, { display: 'flex', justifyContent: 'space-between', alignItems: 'center' });
-        header.innerHTML = `<strong style="color:#ccd5ae;">🐍 ILONCHA</strong>`;
+        Object.assign(header.style, {
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '10px',
+            flexWrap: 'wrap'
+        });
+        header.innerHTML = `<strong style="color:#ccd5ae;font-size:16px;">🐍 ILONCHA</strong>`;
+
+        const rightControls = document.createElement('div');
+        Object.assign(rightControls.style, { display: 'flex', alignItems: 'center', gap: '6px' });
+
         const closeBtn = document.createElement('button');
         closeBtn.type = 'button';
         closeBtn.innerText = '✕';
         Object.assign(closeBtn.style, {
-            background: '#253022', color: '#fff', border: '1px solid rgba(163,177,138,0.3)',
-            borderRadius: '8px', width: '30px', height: '30px', cursor: 'pointer'
+            background: '#253022',
+            color: '#fff',
+            border: '1px solid rgba(163,177,138,0.3)',
+            borderRadius: '7px',
+            width: '30px',
+            height: '30px',
+            cursor: 'pointer',
+            fontWeight: 'bold'
         });
-        header.appendChild(closeBtn);
+
+        const winCtrl = createWindowControls(overlay, modal, 'tm_snake_scale');
+        rightControls.appendChild(winCtrl.element);
+        rightControls.appendChild(closeBtn);
+        header.appendChild(rightControls);
 
         const body = document.createElement('div');
-        Object.assign(body.style, { display: 'flex', gap: '14px', alignItems: 'flex-start' });
+        Object.assign(body.style, { display: 'flex', gap: '14px', alignItems: 'flex-start', flexWrap: 'wrap' });
 
         const canvas = document.createElement('canvas');
         canvas.width = size;
@@ -459,22 +711,44 @@
         const ctx = canvas.getContext('2d');
 
         const side = document.createElement('div');
-        Object.assign(side.style, { display: 'flex', flexDirection: 'column', gap: '10px', minWidth: '135px', fontSize: '13px' });
+        Object.assign(side.style, { display: 'flex', flexDirection: 'column', gap: '10px', minWidth: '145px', fontSize: '13px' });
         side.innerHTML = `
-            <div style="background:#1e291c;padding:10px;border-radius:10px;">
+            <div style="background:#1e291c;padding:10px;border-radius:10px;line-height:1.75;">
                 <div>Ball: <b id="tm-s-score" style="color:#b5c99a;">0</b></div>
                 <div>Rekord: <b id="tm-s-best" style="color:#dda15e;">0</b></div>
             </div>
         `;
+
+        const pauseBtn = document.createElement('button');
+        pauseBtn.type = 'button';
+        pauseBtn.innerText = '⏸ Pauza';
+        Object.assign(pauseBtn.style, {
+            padding: '8px',
+            borderRadius: '8px',
+            border: '1px solid rgba(163,177,138,0.3)',
+            cursor: 'pointer',
+            background: '#253022',
+            color: '#f4f6f0',
+            fontWeight: '600',
+            fontSize: '12px'
+        });
+
         const restartBtn = document.createElement('button');
         restartBtn.type = 'button';
         restartBtn.innerText = '↻ Qayta';
         Object.assign(restartBtn.style, {
-            padding: '8px', borderRadius: '8px', border: 'none', cursor: 'pointer',
-            background: '#a3b18a', color: '#131a11', fontWeight: '700'
+            padding: '8px',
+            borderRadius: '8px',
+            border: 'none',
+            cursor: 'pointer',
+            background: '#a3b18a',
+            color: '#131a11',
+            fontWeight: '700',
+            fontSize: '12px'
         });
-        side.appendChild(restartBtn);
 
+        side.appendChild(pauseBtn);
+        side.appendChild(restartBtn);
         body.appendChild(canvas);
         body.appendChild(side);
         modal.appendChild(header);
@@ -510,13 +784,13 @@
                 ctx.fillRect(s.x * tile + 1, s.y * tile + 1, tile - 2, tile - 2);
             });
 
-            if (gameOver) {
+            if (paused || gameOver) {
                 ctx.fillStyle = 'rgba(0,0,0,0.72)';
                 ctx.fillRect(0, 0, size, size);
                 ctx.fillStyle = '#fff';
                 ctx.font = 'bold 20px sans-serif';
                 ctx.textAlign = 'center';
-                ctx.fillText('O‘YIN TUGADI!', size / 2, size / 2);
+                ctx.fillText(gameOver ? 'O‘YIN TUGADI!' : 'PAUZA', size / 2, size / 2);
             }
         }
 
@@ -540,11 +814,20 @@
             draw();
         }
 
+        function togglePause() {
+            if (gameOver) return;
+            paused = !paused;
+            pauseBtn.innerText = paused ? '▶ Davom' : '⏸ Pauza';
+            draw();
+        }
+
         function handleKey(e) {
             if (overlay.style.display === 'none') return;
             const k = e.key.toLowerCase();
             if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(k)) e.preventDefault();
             if (e.key === 'Escape') { snakeOynasiniYopish(); return; }
+            if (k === 'p') { togglePause(); return; }
+            if (gameOver || paused) return;
             if ((k === 'arrowup' || k === 'w') && dir.y !== 1) dir = { x: 0, y: -1 };
             else if ((k === 'arrowdown' || k === 's') && dir.y !== -1) dir = { x: 0, y: 1 };
             else if ((k === 'arrowleft' || k === 'a') && dir.x !== 1) dir = { x: -1, y: 0 };
@@ -558,6 +841,7 @@
             score = 0;
             gameOver = false;
             paused = false;
+            pauseBtn.innerText = '⏸ Pauza';
             placeFood();
             updateUI();
             draw();
@@ -565,22 +849,24 @@
             timer = setInterval(tick, 130);
         }
 
-        overlay._tmPause = () => { paused = true; clearInterval(timer); };
+        overlay._tmPause = () => { paused = true; pauseBtn.innerText = '▶ Davom'; clearInterval(timer); };
         overlay._tmResume = () => {
-            if (!gameOver) paused = false;
+            if (!gameOver) { paused = false; pauseBtn.innerText = '⏸ Pauza'; }
             setActiveKeyHandler(handleKey);
             clearInterval(timer);
             timer = setInterval(tick, 130);
         };
+        overlay._tmExitFull = winCtrl.exitFullscreenIfNeeded;
 
         closeBtn.addEventListener('click', snakeOynasiniYopish);
         overlay.addEventListener('click', (e) => { if (e.target === overlay) snakeOynasiniYopish(); });
+        pauseBtn.addEventListener('click', togglePause);
         restartBtn.addEventListener('click', resetGame);
         resetGame();
     }
 
     /**
-     * Shashka dvigateli va vizual uslublari
+     * 3. SHASHKA O'YINI
      */
     const SH_FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
     const SH_RANKS = ['8', '7', '6', '5', '4', '3', '2', '1'];
@@ -747,34 +1033,67 @@
         const overlay = document.createElement('div');
         overlay.id = 'tm-checkers-overlay';
         Object.assign(overlay.style, {
-            position: 'fixed', inset: '0', backgroundColor: 'rgba(2, 6, 23, 0.84)',
-            backdropFilter: 'blur(7px)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-            zIndex: '999999', fontFamily: "'Segoe UI', system-ui, -apple-system, sans-serif", padding: '12px'
+            position: 'fixed',
+            inset: '0',
+            backgroundColor: 'rgba(2, 6, 23, 0.85)',
+            backdropFilter: 'blur(7px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: '999999',
+            fontFamily: "'Segoe UI', system-ui, -apple-system, sans-serif",
+            padding: '12px'
         });
 
         const modal = document.createElement('div');
         Object.assign(modal.style, {
             background: 'radial-gradient(ellipse at 20% 10%, #0f1d35 0%, #080e1a 60%, #040810 100%)',
-            color: '#f1f5f9', border: '1px solid #1e293b', borderRadius: '18px',
-            padding: '18px 22px 22px', boxShadow: '0 24px 75px rgba(0, 0, 0, 0.82)',
-            display: 'flex', flexDirection: 'column', gap: '12px', maxWidth: '96vw', maxHeight: '95vh', overflowY: 'auto'
+            color: '#f1f5f9',
+            border: '1px solid #1e293b',
+            borderRadius: '18px',
+            padding: '18px 22px 22px',
+            boxShadow: '0 24px 75px rgba(0, 0, 0, 0.82)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '12px',
+            maxWidth: '96vw',
+            maxHeight: '95vh',
+            overflowY: 'auto'
         });
 
         const header = document.createElement('div');
         Object.assign(header.style, {
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            paddingBottom: '10px', borderBottom: '1px solid #1e293b'
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+            paddingBottom: '10px',
+            borderBottom: '1px solid #1e293b',
+            flexWrap: 'wrap'
         });
         header.innerHTML = `<strong style="font-size:17px;letter-spacing:0.5px;color:#f59e0b;">⬤ SHASHKA</strong>`;
+
+        const rightControls = document.createElement('div');
+        Object.assign(rightControls.style, { display: 'flex', alignItems: 'center', gap: '6px' });
 
         const closeBtn = document.createElement('button');
         closeBtn.type = 'button';
         closeBtn.innerText = '✕';
         Object.assign(closeBtn.style, {
-            background: '#1e293b', color: '#94a3b8', border: '1px solid #334155',
-            borderRadius: '8px', width: '32px', height: '32px', cursor: 'pointer', fontWeight: 'bold'
+            background: '#1e293b',
+            color: '#94a3b8',
+            border: '1px solid #334155',
+            borderRadius: '7px',
+            width: '30px',
+            height: '30px',
+            cursor: 'pointer',
+            fontWeight: 'bold'
         });
-        header.appendChild(closeBtn);
+
+        const winCtrl = createWindowControls(overlay, modal, 'tm_checkers_scale');
+        rightControls.appendChild(winCtrl.element);
+        rightControls.appendChild(closeBtn);
+        header.appendChild(rightControls);
 
         const body = document.createElement('div');
         Object.assign(body.style, { display: 'flex', gap: '18px', alignItems: 'flex-start', flexWrap: 'wrap' });
@@ -782,13 +1101,23 @@
         const CELL = 52;
         const boardEl = document.createElement('div');
         Object.assign(boardEl.style, {
-            display: 'grid', gridTemplateColumns: `repeat(8, ${CELL}px)`, gridTemplateRows: `repeat(8, ${CELL}px)`,
-            borderRadius: '10px', overflow: 'hidden', boxShadow: '0 12px 45px rgba(0, 0, 0, 0.65)', userSelect: 'none'
+            display: 'grid',
+            gridTemplateColumns: `repeat(8, ${CELL}px)`,
+            gridTemplateRows: `repeat(8, ${CELL}px)`,
+            borderRadius: '10px',
+            overflow: 'hidden',
+            boxShadow: '0 12px 45px rgba(0, 0, 0, 0.65)',
+            userSelect: 'none'
         });
 
         const sidebar = document.createElement('div');
         Object.assign(sidebar.style, {
-            display: 'flex', flexDirection: 'column', gap: '10px', minWidth: '185px', maxWidth: '220px', fontSize: '12.5px'
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
+            minWidth: '185px',
+            maxWidth: '220px',
+            fontSize: '12.5px'
         });
 
         const modeRow = document.createElement('div');
@@ -804,8 +1133,13 @@
 
         [aiBtn, pvpBtn].forEach(b => {
             Object.assign(b.style, {
-                flex: '1', padding: '7px 8px', borderRadius: '8px',
-                border: '1px solid #334155', cursor: 'pointer', fontWeight: '700', fontSize: '12px'
+                flex: '1',
+                padding: '7px 8px',
+                borderRadius: '8px',
+                border: '1px solid #334155',
+                cursor: 'pointer',
+                fontWeight: '700',
+                fontSize: '12px'
             });
         });
         modeRow.appendChild(aiBtn);
@@ -813,8 +1147,13 @@
 
         const themeSelect = document.createElement('select');
         Object.assign(themeSelect.style, {
-            padding: '7px 10px', borderRadius: '8px', border: '1px solid #1e293b',
-            background: '#0f172a', color: '#f1f5f9', fontSize: '12px', cursor: 'pointer'
+            padding: '7px 10px',
+            borderRadius: '8px',
+            border: '1px solid #1e293b',
+            background: '#0f172a',
+            color: '#f1f5f9',
+            fontSize: '12px',
+            cursor: 'pointer'
         });
         BOARD_THEMES.forEach((t, idx) => {
             const opt = document.createElement('option');
@@ -825,8 +1164,13 @@
 
         const pieceSelect = document.createElement('select');
         Object.assign(pieceSelect.style, {
-            padding: '7px 10px', borderRadius: '8px', border: '1px solid #1e293b',
-            background: '#0f172a', color: '#f1f5f9', fontSize: '12px', cursor: 'pointer'
+            padding: '7px 10px',
+            borderRadius: '8px',
+            border: '1px solid #1e293b',
+            background: '#0f172a',
+            color: '#f1f5f9',
+            fontSize: '12px',
+            cursor: 'pointer'
         });
         PIECE_STYLES.forEach(s => {
             const opt = document.createElement('option');
@@ -837,8 +1181,11 @@
 
         const statusBox = document.createElement('div');
         Object.assign(statusBox.style, {
-            background: 'rgba(15, 23, 42, 0.72)', border: '1px solid #1e293b',
-            padding: '10px 12px', borderRadius: '10px', lineHeight: '1.7'
+            background: 'rgba(15, 23, 42, 0.72)',
+            border: '1px solid #1e293b',
+            padding: '10px 12px',
+            borderRadius: '10px',
+            lineHeight: '1.7'
         });
         statusBox.innerHTML = `
             <div>Navbat: <b id="tm-sh-turn" style="color:#93c5fd;">Oqlar</b></div>
@@ -849,22 +1196,41 @@
 
         const msgBox = document.createElement('div');
         Object.assign(msgBox.style, {
-            background: 'rgba(59, 130, 246, 0.08)', border: '1px solid rgba(96, 165, 250, 0.25)',
-            color: '#bfdbfe', padding: '8px 10px', borderRadius: '10px', fontSize: '12px', minHeight: '34px', display: 'flex', alignItems: 'center'
+            background: 'rgba(59, 130, 246, 0.08)',
+            border: '1px solid rgba(96, 165, 250, 0.25)',
+            color: '#bfdbfe',
+            padding: '8px 10px',
+            borderRadius: '10px',
+            fontSize: '12px',
+            minHeight: '34px',
+            display: 'flex',
+            alignItems: 'center'
         });
 
         const historyBox = document.createElement('div');
         Object.assign(historyBox.style, {
-            background: 'rgba(15, 23, 42, 0.55)', border: '1px solid #1e293b',
-            borderRadius: '10px', padding: '8px 10px', maxHeight: '72px', overflowY: 'auto', fontSize: '11.5px', color: '#94a3b8'
+            background: 'rgba(15, 23, 42, 0.55)',
+            border: '1px solid #1e293b',
+            borderRadius: '10px',
+            padding: '8px 10px',
+            maxHeight: '72px',
+            overflowY: 'auto',
+            fontSize: '11.5px',
+            color: '#94a3b8'
         });
 
         const restartBtn = document.createElement('button');
         restartBtn.type = 'button';
         restartBtn.innerText = '🔄 Yangi o‘yin';
         Object.assign(restartBtn.style, {
-            padding: '9px 12px', background: 'linear-gradient(135deg, #2563eb, #1d4ed8)',
-            color: '#fff', border: 'none', borderRadius: '10px', cursor: 'pointer', fontWeight: '700', fontSize: '12.5px'
+            padding: '9px 12px',
+            background: 'linear-gradient(135deg, #2563eb, #1d4ed8)',
+            color: '#fff',
+            border: 'none',
+            borderRadius: '10px',
+            cursor: 'pointer',
+            fontWeight: '700',
+            fontSize: '12.5px'
         });
 
         sidebar.appendChild(modeRow);
@@ -1059,16 +1425,24 @@
 
                 const cell = document.createElement('div');
                 Object.assign(cell.style, {
-                    width: `${CELL}px`, height: `${CELL}px`, background: bg,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    position: 'relative', cursor: isDark ? 'pointer' : 'default'
+                    width: `${CELL}px`,
+                    height: `${CELL}px`,
+                    background: bg,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    position: 'relative',
+                    cursor: isDark ? 'pointer' : 'default'
                 });
 
                 if (isMove && !piece) {
                     const dot = document.createElement('div');
                     Object.assign(dot.style, {
-                        width: '13px', height: '13px', borderRadius: '50%',
-                        background: 'rgba(74, 222, 128, 0.9)', boxShadow: '0 0 8px rgba(74, 222, 128, 0.65)'
+                        width: '13px',
+                        height: '13px',
+                        borderRadius: '50%',
+                        background: 'rgba(74, 222, 128, 0.9)',
+                        boxShadow: '0 0 8px rgba(74, 222, 128, 0.65)'
                     });
                     cell.appendChild(dot);
                 }
@@ -1076,8 +1450,11 @@
                 if (isCapt && piece) {
                     const ring = document.createElement('div');
                     Object.assign(ring.style, {
-                        position: 'absolute', inset: '3px', border: '3px solid rgba(248, 113, 113, 0.92)',
-                        borderRadius: '6px', pointerEvents: 'none'
+                        position: 'absolute',
+                        inset: '3px',
+                        border: '3px solid rgba(248, 113, 113, 0.92)',
+                        borderRadius: '6px',
+                        pointerEvents: 'none'
                     });
                     cell.appendChild(ring);
                 }
@@ -1086,15 +1463,21 @@
                     const isW = pc === 'w';
                     const disc = document.createElement('div');
                     Object.assign(disc.style, {
-                        width: '40px', height: '40px', borderRadius: '50%',
+                        width: '40px',
+                        height: '40px',
+                        borderRadius: '50%',
                         background: `radial-gradient(circle at 35% 30%, ${isW ? pStyle.wFrom : pStyle.bFrom}, ${isW ? pStyle.wTo : pStyle.bTo})`,
                         boxShadow: isSel
                             ? '0 0 0 3px #facc15, 0 4px 12px rgba(0,0,0,0.5)'
                             : `0 0 0 2px ${isW ? pStyle.wRing : pStyle.bRing}, 0 4px 10px rgba(0,0,0,0.45)`,
                         transform: isSel ? 'translateY(-3px) scale(1.08)' : 'scale(1)',
                         transition: 'transform 0.15s ease',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        color: isW ? '#92400e' : '#facc15', fontSize: '17px', fontWeight: '900'
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        color: isW ? '#92400e' : '#facc15',
+                        fontSize: '17px',
+                        fontWeight: '900'
                     });
                     if (king) disc.innerText = '♛';
                     cell.appendChild(disc);
@@ -1132,6 +1515,7 @@
 
         overlay._tmBindKeys = () => setActiveKeyHandler(handleKey);
         overlay._tmCleanup = () => clearTimeout(aiTimer);
+        overlay._tmExitFull = winCtrl.exitFullscreenIfNeeded;
 
         themeSelect.addEventListener('change', () => {
             boardThemeIdx = Number(themeSelect.value);
@@ -1156,7 +1540,7 @@
     }
 
     /**
-     * 2048 o'yini
+     * 4. 2048 O'YINI
      */
     const G2048_SIZE = 4;
 
@@ -1289,21 +1673,43 @@
         const overlay = document.createElement('div');
         overlay.id = 'tm-2048-overlay';
         Object.assign(overlay.style, {
-            position: 'fixed', inset: '0', backgroundColor: 'rgba(2, 6, 23, 0.84)',
-            backdropFilter: 'blur(7px)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-            zIndex: '999999', fontFamily: "'Segoe UI', system-ui, -apple-system, sans-serif", padding: '12px'
+            position: 'fixed',
+            inset: '0',
+            backgroundColor: 'rgba(2, 6, 23, 0.85)',
+            backdropFilter: 'blur(7px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: '999999',
+            fontFamily: "'Segoe UI', system-ui, -apple-system, sans-serif",
+            padding: '12px'
         });
 
         const modal = document.createElement('div');
         Object.assign(modal.style, {
             background: 'radial-gradient(ellipse at 20% 10%, #0f1d35 0%, #080e1a 60%, #040810 100%)',
-            color: '#f1f5f9', border: '1px solid #1e293b', borderRadius: '20px',
-            padding: '18px 22px 22px', boxShadow: '0 24px 80px rgba(0, 0, 0, 0.8)',
-            display: 'flex', flexDirection: 'column', gap: '12px', width: '440px', maxWidth: '96vw', maxHeight: '95vh', overflowY: 'auto'
+            color: '#f1f5f9',
+            border: '1px solid #1e293b',
+            borderRadius: '20px',
+            padding: '18px 22px 22px',
+            boxShadow: '0 24px 80px rgba(0, 0, 0, 0.8)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '12px',
+            width: '440px',
+            maxWidth: '96vw',
+            maxHeight: '95vh',
+            overflowY: 'auto'
         });
 
         const header = document.createElement('div');
-        Object.assign(header.style, { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' });
+        Object.assign(header.style, {
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+            flexWrap: 'wrap'
+        });
 
         const titleBlock = document.createElement('div');
         titleBlock.innerHTML = `
@@ -1312,12 +1718,17 @@
         `;
 
         const headerRight = document.createElement('div');
-        Object.assign(headerRight.style, { display: 'flex', alignItems: 'center', gap: '8px' });
+        Object.assign(headerRight.style, { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' });
 
         const themeSelect = document.createElement('select');
         Object.assign(themeSelect.style, {
-            padding: '6px 9px', borderRadius: '8px', border: '1px solid #1e293b',
-            background: '#0f172a', color: '#e2e8f0', fontSize: '12px', cursor: 'pointer'
+            padding: '6px 8px',
+            borderRadius: '7px',
+            border: '1px solid #1e293b',
+            background: '#0f172a',
+            color: '#e2e8f0',
+            fontSize: '11.5px',
+            cursor: 'pointer'
         });
         G2048_BOARD_THEMES.forEach((t, idx) => {
             const opt = document.createElement('option');
@@ -1330,11 +1741,19 @@
         closeBtn.type = 'button';
         closeBtn.innerText = '✕';
         Object.assign(closeBtn.style, {
-            background: '#1e293b', color: '#94a3b8', border: '1px solid #334155',
-            borderRadius: '8px', width: '32px', height: '32px', cursor: 'pointer', fontWeight: 'bold'
+            background: '#1e293b',
+            color: '#94a3b8',
+            border: '1px solid #334155',
+            borderRadius: '7px',
+            width: '30px',
+            height: '30px',
+            cursor: 'pointer',
+            fontWeight: 'bold'
         });
 
+        const winCtrl = createWindowControls(overlay, modal, 'tm_2048_scale');
         headerRight.appendChild(themeSelect);
+        headerRight.appendChild(winCtrl.element);
         headerRight.appendChild(closeBtn);
         header.appendChild(titleBlock);
         header.appendChild(headerRight);
@@ -1359,23 +1778,43 @@
         newBtn.type = 'button';
         newBtn.innerText = "Yangi o'yin";
         Object.assign(newBtn.style, {
-            flex: '2', padding: '8px 0', borderRadius: '9px', border: 'none', cursor: 'pointer',
-            fontWeight: '600', fontSize: '13px', color: '#fff', background: 'linear-gradient(135deg,#2563eb,#1d4ed8)'
+            flex: '2',
+            padding: '8px 0',
+            borderRadius: '9px',
+            border: 'none',
+            cursor: 'pointer',
+            fontWeight: '600',
+            fontSize: '13px',
+            color: '#fff',
+            background: 'linear-gradient(135deg,#2563eb,#1d4ed8)'
         });
 
         const undoBtn = document.createElement('button');
         undoBtn.type = 'button';
         undoBtn.innerText = '↩ Orqaga';
         Object.assign(undoBtn.style, {
-            flex: '1', padding: '8px 0', borderRadius: '9px', border: '1px solid #1e293b', fontWeight: '600', fontSize: '13px'
+            flex: '1',
+            padding: '8px 0',
+            borderRadius: '9px',
+            border: '1px solid #1e293b',
+            fontWeight: '600',
+            fontSize: '13px'
         });
 
         const continueBtn = document.createElement('button');
         continueBtn.type = 'button';
         continueBtn.innerText = 'Davom etish';
         Object.assign(continueBtn.style, {
-            flex: '1.5', padding: '8px 0', borderRadius: '9px', border: 'none', cursor: 'pointer',
-            fontWeight: '600', fontSize: '13px', color: '#fff', background: 'linear-gradient(135deg,#059669,#047857)', display: 'none'
+            flex: '1.5',
+            padding: '8px 0',
+            borderRadius: '9px',
+            border: 'none',
+            cursor: 'pointer',
+            fontWeight: '600',
+            fontSize: '13px',
+            color: '#fff',
+            background: 'linear-gradient(135deg,#059669,#047857)',
+            display: 'none'
         });
 
         ctrlRow.appendChild(newBtn);
@@ -1384,13 +1823,23 @@
 
         const statusBanner = document.createElement('div');
         Object.assign(statusBanner.style, {
-            padding: '8px 12px', borderRadius: '10px', textAlign: 'center', fontWeight: '700', fontSize: '13px', display: 'none'
+            padding: '8px 12px',
+            borderRadius: '10px',
+            textAlign: 'center',
+            fontWeight: '700',
+            fontSize: '13px',
+            display: 'none'
         });
 
         const boardEl = document.createElement('div');
         Object.assign(boardEl.style, {
-            borderRadius: '14px', padding: '8px', display: 'grid',
-            gridTemplateColumns: `repeat(${G2048_SIZE}, 1fr)`, gap: '7px', touchAction: 'none', userSelect: 'none'
+            borderRadius: '14px',
+            padding: '8px',
+            display: 'grid',
+            gridTemplateColumns: `repeat(${G2048_SIZE}, 1fr)`,
+            gap: '7px',
+            touchAction: 'none',
+            userSelect: 'none'
         });
 
         const arrowWrap = document.createElement('div');
@@ -1401,8 +1850,15 @@
             b.type = 'button';
             b.innerText = label;
             Object.assign(b.style, {
-                width: '44px', height: '34px', borderRadius: '7px', cursor: 'pointer',
-                border: '1px solid #1e293b', background: 'rgba(15,23,42,0.72)', color: '#94a3b8', fontSize: '14px', fontWeight: '600'
+                width: '44px',
+                height: '34px',
+                borderRadius: '7px',
+                cursor: 'pointer',
+                border: '1px solid #1e293b',
+                background: 'rgba(15,23,42,0.72)',
+                color: '#94a3b8',
+                fontSize: '14px',
+                fontWeight: '600'
             });
             b.addEventListener('click', () => doMove(dir));
             return b;
@@ -1484,9 +1940,12 @@
             grid.flat().forEach((val, idx) => {
                 const cell = document.createElement('div');
                 Object.assign(cell.style, {
-                    aspectRatio: '1', borderRadius: '10px',
+                    aspectRatio: '1',
+                    borderRadius: '10px',
                     background: val ? 'transparent' : theme.cellEmpty,
-                    border: `1px solid ${theme.border}`, overflow: 'hidden', position: 'relative'
+                    border: `1px solid ${theme.border}`,
+                    overflow: 'hidden',
+                    position: 'relative'
                 });
 
                 if (val) {
@@ -1501,10 +1960,19 @@
 
                     const tile = document.createElement('div');
                     Object.assign(tile.style, {
-                        width: '100%', height: '100%', background: bg, color: text,
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        fontWeight: '800', fontSize: `${fs}px`, lineHeight: '1',
-                        letterSpacing: '-0.03em', animation: anim, position: 'relative'
+                        width: '100%',
+                        height: '100%',
+                        background: bg,
+                        color: text,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontWeight: '800',
+                        fontSize: `${fs}px`,
+                        lineHeight: '1',
+                        letterSpacing: '-0.03em',
+                        animation: anim,
+                        position: 'relative'
                     });
                     tile.innerText = val.toLocaleString();
 
@@ -1512,7 +1980,11 @@
                         const star = document.createElement('span');
                         star.innerText = '✦';
                         Object.assign(star.style, {
-                            position: 'absolute', top: '5px', left: '7px', fontSize: '10px', opacity: '0.75'
+                            position: 'absolute',
+                            top: '5px',
+                            left: '7px',
+                            fontSize: '10px',
+                            opacity: '0.75'
                         });
                         tile.appendChild(star);
                     }
@@ -1631,11 +2103,15 @@
         overlay.addEventListener('click', (e) => { if (e.target === overlay) game2048OynasiniYopish(); });
 
         overlay._tmBindKeys = () => setActiveKeyHandler(handleKey);
+        overlay._tmExitFull = winCtrl.exitFullscreenIfNeeded;
         setActiveKeyHandler(handleKey);
         updateStatsAndStatus();
         renderBoard();
     }
 
+    /**
+     * SAHIFADAGI TUGMALAR VA TRIS ARIZA NUSXALASH
+     */
     function tugmalarQoshish() {
         if (
             document.getElementById('tm-copy-ariza-btn') ||
