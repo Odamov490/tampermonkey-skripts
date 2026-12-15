@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TRIS Ariza Raqamlarini Nusxalash + Tetris, Snake, Shashka & 2048
 // @namespace    http://tampermonkey.net/
-// @version      2.4
+// @version      2.5
 // @description  Jadvaldagi dublikatsiz ariza raqamlari va sertifikatlashtirish organi nomini nusxalaydi + Fotorealistik Iloncha (Snake), Tetris, Shashka va 2048 o'yinlari (qisman kattalashtirish + Full Screen)
 // @match        *://labaratoriya.tris.uz/*
 // @grant        GM_setClipboard
@@ -3690,13 +3690,17 @@
     /**
      * SAHIFADAGI TUGMALAR VA TRIS ARIZA NUSXALASH
      */
+    let gamesMenuListenersBound = false;
+
+    function closeGamesDropdown() {
+        const dd = document.getElementById('tm-games-dropdown');
+        if (dd) dd.style.display = 'none';
+    }
+
     function tugmalarQoshish() {
         if (
             document.getElementById('tm-copy-ariza-btn') ||
-            document.getElementById('tm-tetris-btn') ||
-            document.getElementById('tm-snake-btn') ||
-            document.getElementById('tm-checkers-btn') ||
-            document.getElementById('tm-2048-btn')
+            document.getElementById('tm-games-menu-btn')
         ) return;
 
         const buttons = Array.from(document.querySelectorAll('button, a'));
@@ -3705,38 +3709,124 @@
 
         if (!filtrBtn || !exportBtn) return;
 
-        const g2048Btn = document.createElement('button');
-        g2048Btn.id = 'tm-2048-btn';
-        g2048Btn.type = 'button';
-        g2048Btn.innerText = '2048';
-        birXilDizaynBer(g2048Btn, filtrBtn, '#7c3aed', '#6d28d9', '#6d28d9', 'left');
-        g2048Btn.addEventListener('click', game2048OynasiniOch);
+        const menuBtn = document.createElement('button');
+        menuBtn.id = 'tm-games-menu-btn';
+        menuBtn.type = 'button';
+        menuBtn.innerText = '⋮';
+        menuBtn.title = "O'yinlar menyusi";
+        birXilDizaynBer(menuBtn, filtrBtn, '#1e293b', '#334155', '#334155', 'left');
+        menuBtn.style.padding = '0 10px';
+        menuBtn.style.minWidth = '34px';
+        menuBtn.style.fontSize = '18px';
+        menuBtn.style.fontWeight = '700';
 
-        const checkersBtn = document.createElement('button');
-        checkersBtn.id = 'tm-checkers-btn';
-        checkersBtn.type = 'button';
-        checkersBtn.innerText = 'Shashka';
-        birXilDizaynBer(checkersBtn, filtrBtn, '#d97706', '#b45309', '#b45309', 'left');
-        checkersBtn.addEventListener('click', shashkaOynasiniOch);
+        let dropdown = document.getElementById('tm-games-dropdown');
+        if (!dropdown) {
+            dropdown = document.createElement('div');
+            dropdown.id = 'tm-games-dropdown';
+            Object.assign(dropdown.style, {
+                position: 'fixed',
+                display: 'none',
+                flexDirection: 'column',
+                gap: '4px',
+                minWidth: '175px',
+                padding: '6px',
+                background: '#0f172a',
+                border: '1px solid rgba(148, 163, 184, 0.25)',
+                borderRadius: '12px',
+                boxShadow: '0 14px 36px rgba(0, 0, 0, 0.45)',
+                zIndex: '999998',
+                fontFamily: 'system-ui, -apple-system, sans-serif'
+            });
 
-        const snakeBtn = document.createElement('button');
-        snakeBtn.id = 'tm-snake-btn';
-        snakeBtn.type = 'button';
-        snakeBtn.innerText = 'Snake';
-        birXilDizaynBer(snakeBtn, filtrBtn, '#0d9488', '#0f766e', '#0f766e', 'left');
-        snakeBtn.addEventListener('click', snakeOynasiniOch);
+            const menuTitle = document.createElement('div');
+            menuTitle.innerText = "O'YINLAR";
+            Object.assign(menuTitle.style, {
+                fontSize: '10px',
+                fontWeight: '700',
+                letterSpacing: '0.8px',
+                color: '#94a3b8',
+                padding: '4px 10px 2px'
+            });
+            dropdown.appendChild(menuTitle);
 
-        const tetrisBtn = document.createElement('button');
-        tetrisBtn.id = 'tm-tetris-btn';
-        tetrisBtn.type = 'button';
-        tetrisBtn.innerText = 'Tetris';
-        birXilDizaynBer(tetrisBtn, filtrBtn, '#4f46e5', '#4338ca', '#4338ca', 'left');
-        tetrisBtn.addEventListener('click', tetrisOynasiniOch);
+            const gamesList = [
+                { id: 'tm-tetris-btn', label: '🧱  Tetris', color: '#818cf8', onClick: tetrisOynasiniOch },
+                { id: 'tm-snake-btn', label: '🐍  Snake', color: '#2dd4bf', onClick: snakeOynasiniOch },
+                { id: 'tm-checkers-btn', label: '♟  Shashka', color: '#fbbf24', onClick: shashkaOynasiniOch },
+                { id: 'tm-2048-btn', label: '🔢  2048', color: '#a78bfa', onClick: game2048OynasiniOch }
+            ];
 
-        filtrBtn.parentNode.insertBefore(g2048Btn, filtrBtn);
-        filtrBtn.parentNode.insertBefore(checkersBtn, filtrBtn);
-        filtrBtn.parentNode.insertBefore(snakeBtn, filtrBtn);
-        filtrBtn.parentNode.insertBefore(tetrisBtn, filtrBtn);
+            gamesList.forEach(item => {
+                const itemBtn = document.createElement('button');
+                itemBtn.id = item.id;
+                itemBtn.type = 'button';
+                itemBtn.innerText = item.label;
+                Object.assign(itemBtn.style, {
+                    display: 'flex',
+                    alignItems: 'center',
+                    width: '100%',
+                    textAlign: 'left',
+                    padding: '8px 10px',
+                    background: 'transparent',
+                    color: '#f1f5f9',
+                    border: 'none',
+                    borderLeft: `3px solid ${item.color}`,
+                    borderRadius: '8px',
+                    fontSize: '13px',
+                    fontWeight: '600',
+                    cursor: 'pointer',
+                    transition: 'background-color 0.15s'
+                });
+                itemBtn.addEventListener('mouseover', () => {
+                    itemBtn.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
+                });
+                itemBtn.addEventListener('mouseout', () => {
+                    itemBtn.style.backgroundColor = 'transparent';
+                });
+                itemBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    closeGamesDropdown();
+                    item.onClick();
+                });
+                dropdown.appendChild(itemBtn);
+            });
+
+            document.body.appendChild(dropdown);
+        }
+
+        menuBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const isOpen = dropdown.style.display === 'flex';
+            if (isOpen) {
+                closeGamesDropdown();
+                return;
+            }
+            const rect = menuBtn.getBoundingClientRect();
+            dropdown.style.display = 'flex';
+            const ddWidth = dropdown.offsetWidth || 175;
+            const left = Math.max(8, Math.min(rect.left, window.innerWidth - ddWidth - 8));
+            dropdown.style.top = `${rect.bottom + 6}px`;
+            dropdown.style.left = `${left}px`;
+        });
+
+        if (!gamesMenuListenersBound) {
+            gamesMenuListenersBound = true;
+            document.addEventListener('click', (e) => {
+                const dd = document.getElementById('tm-games-dropdown');
+                const btn = document.getElementById('tm-games-menu-btn');
+                if (!dd || dd.style.display === 'none') return;
+                if (!dd.contains(e.target) && (!btn || !btn.contains(e.target))) {
+                    closeGamesDropdown();
+                }
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') closeGamesDropdown();
+            });
+            window.addEventListener('resize', closeGamesDropdown);
+        }
+
+        filtrBtn.parentNode.insertBefore(menuBtn, filtrBtn);
 
         const copyBtn = document.createElement('button');
         copyBtn.id = 'tm-copy-ariza-btn';
