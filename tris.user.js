@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TRIS Ariza Raqamlarini Nusxalash + Tetris, Snake, Shashka & 2048
 // @namespace    http://tampermonkey.net/
-// @version      2.6
+// @version      2.7
 // @description  Jadvaldagi dublikatsiz ariza raqamlari va sertifikatlashtirish organi nomini nusxalaydi + Fotorealistik Iloncha (Snake), Tetris, Shashka va 2048 o'yinlari (qisman kattalashtirish + Full Screen)
 // @match        *://labaratoriya.tris.uz/*
 // @grant        GM_setClipboard
