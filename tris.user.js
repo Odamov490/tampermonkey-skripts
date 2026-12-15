@@ -1118,6 +1118,36 @@
             </div>
         `;
 
+        const wallModeRow = document.createElement('div');
+        Object.assign(wallModeRow.style, {
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: '8px'
+        });
+
+        const solidWallBtn = document.createElement('button');
+        solidWallBtn.type = 'button';
+        solidWallBtn.innerText = '🧱 Qattiq devor';
+
+        const wrapWallBtn = document.createElement('button');
+        wrapWallBtn.type = 'button';
+        wrapWallBtn.innerText = "🌀 Devordan o'tish";
+
+        [solidWallBtn, wrapWallBtn].forEach(b => {
+            Object.assign(b.style, {
+                padding: '7px 10px',
+                borderRadius: '10px',
+                border: '1px solid rgba(163, 177, 138, 0.22)',
+                cursor: 'pointer',
+                fontSize: '12px',
+                fontWeight: '700',
+                transition: 'all 0.15s ease'
+            });
+        });
+
+        wallModeRow.appendChild(solidWallBtn);
+        wallModeRow.appendChild(wrapWallBtn);
+
         const boardContainer = document.createElement('div');
         Object.assign(boardContainer.style, {
             position: 'relative',
@@ -1252,7 +1282,7 @@
             });
 
             box.appendChild(btn);
-            return { box, btn, newRecEl };
+            return { box, btn, newRecEl, descEl: p };
         }
 
         const startOV = makeOverlayBox(
@@ -1343,6 +1373,7 @@
 
         modal.appendChild(header);
         modal.appendChild(statsBar);
+        modal.appendChild(wallModeRow);
         modal.appendChild(boardContainer);
         modal.appendChild(dpadWrap);
         overlay.appendChild(modal);
@@ -1353,9 +1384,12 @@
         let tileSize = 20;
         let logicalSize = 400;
 
+        let wrapWalls = localStorage.getItem('snake_wrap_walls') === 'true';
+        const getHighScoreKey = () => (wrapWalls ? 'iloncha_rekord_wrap' : 'iloncha_rekord');
+
         let state = 'IDLE';
         let score = 0;
-        let highScore = parseInt(localStorage.getItem('iloncha_rekord')) || 0;
+        let highScore = parseInt(localStorage.getItem(getHighScoreKey())) || 0;
         let snake = [];
         let prevSnake = [];
         let direction = { x: 1, y: 0 };
@@ -1381,6 +1415,45 @@
 
         function syncSoundBtn() {
             soundBtn.innerText = sound.isMuted ? '🔇 Ovoz o‘chiq' : '🔊 Ovoz yoqiq';
+        }
+
+        function syncWallModeUI() {
+            const activeStyle = {
+                background: 'linear-gradient(135deg, rgba(163, 177, 138, 0.28), rgba(88, 129, 87, 0.28))',
+                color: '#f4f6f0',
+                borderColor: 'rgba(163, 177, 138, 0.55)'
+            };
+            const activeWrapStyle = {
+                background: 'linear-gradient(135deg, rgba(45, 212, 191, 0.22), rgba(13, 148, 136, 0.28))',
+                color: '#ccfbf1',
+                borderColor: 'rgba(94, 234, 212, 0.55)'
+            };
+            const inactiveStyle = {
+                background: 'rgba(20, 27, 19, 0.84)',
+                color: '#9ca894',
+                borderColor: 'rgba(163, 177, 138, 0.18)'
+            };
+
+            Object.assign(solidWallBtn.style, wrapWalls ? inactiveStyle : activeStyle);
+            Object.assign(wrapWallBtn.style, wrapWalls ? activeWrapStyle : inactiveStyle);
+
+            boardContainer.style.borderStyle = wrapWalls ? 'dashed' : 'solid';
+            boardContainer.style.borderColor = wrapWalls ? 'rgba(94, 234, 212, 0.45)' : 'rgba(163, 177, 138, 0.3)';
+
+            if (startOV.descEl) {
+                startOV.descEl.innerText = wrapWalls
+                    ? "O'rmon mevalarini ovlab ilonni o'stiring. Bir devordan kirib qarama-qarshi tomondan chiqing — faqat o'z tanangizga urilmang!"
+                    : "O'rmon mevalarini ovlab ilonni o'stiring. Tosh devorlar va o'z tanangizga urilib ketmang!";
+            }
+        }
+
+        function setWallMode(isWrap) {
+            if (wrapWalls === isWrap) return;
+            wrapWalls = isWrap;
+            localStorage.setItem('snake_wrap_walls', String(wrapWalls));
+            highScore = parseInt(localStorage.getItem(getHighScoreKey())) || 0;
+            syncWallModeUI();
+            updateStatsUI();
         }
 
         function buildForestFloorTexture(size, dpr) {
@@ -1639,7 +1712,10 @@
             const head = snake[0];
             const newHead = { x: head.x + direction.x, y: head.y + direction.y };
 
-            if (newHead.x < 0 || newHead.x >= gridSize || newHead.y < 0 || newHead.y >= gridSize) {
+            if (wrapWalls) {
+                newHead.x = (newHead.x + gridSize) % gridSize;
+                newHead.y = (newHead.y + gridSize) % gridSize;
+            } else if (newHead.x < 0 || newHead.x >= gridSize || newHead.y < 0 || newHead.y >= gridSize) {
                 triggerGameOver();
                 return;
             }
@@ -1666,7 +1742,7 @@
 
                 if (score > highScore) {
                     highScore = score;
-                    localStorage.setItem('iloncha_rekord', String(highScore));
+                    localStorage.setItem(getHighScoreKey(), String(highScore));
                 }
                 updateStatsUI();
                 spawnFood();
@@ -1758,20 +1834,32 @@
             ctx.restore();
         }
 
-        function drawHyperRealisticHead(hx, hy, angle, timestamp) {
+        function getFoodVectorFrom(hx, hy) {
+            const ts = tileSize;
+            const foodPx = (food.x + 0.5) * ts;
+            const foodPy = (food.y + 0.5) * ts;
+            let fdx = foodPx - hx;
+            let fdy = foodPy - hy;
+            if (wrapWalls && logicalSize > 0) {
+                const modX = ((hx % logicalSize) + logicalSize) % logicalSize;
+                const modY = ((hy % logicalSize) + logicalSize) % logicalSize;
+                fdx = foodPx - modX;
+                fdy = foodPy - modY;
+                if (fdx > logicalSize / 2) fdx -= logicalSize;
+                else if (fdx < -logicalSize / 2) fdx += logicalSize;
+                if (fdy > logicalSize / 2) fdy -= logicalSize;
+                else if (fdy < -logicalSize / 2) fdy += logicalSize;
+            }
+            return { fdx, fdy, dist: Math.hypot(fdx, fdy) };
+        }
+
+        function drawHyperRealisticHead(hx, hy, angle, timestamp, foodVec) {
             const ts = tileSize;
             const headLen = ts * 0.74;
             const headWidth = ts * 0.52;
 
-            const foodPx = (food.x + 0.5) * ts;
-            const foodPy = (food.y + 0.5) * ts;
-            const distToFood = Math.hypot(foodPx - hx, foodPy - hy);
+            const distToFood = foodVec.dist;
             const nearThreshold = ts * 3.0;
-
-            const targetMouth = (state === 'PLAYING' && distToFood < nearThreshold)
-                ? Math.max(0, 1 - distToFood / nearThreshold)
-                : 0;
-            mouthOpenAmount += (targetMouth - mouthOpenAmount) * 0.26;
 
             ctx.save();
             ctx.translate(hx, hy);
@@ -1883,7 +1971,7 @@
             const eyeY = headWidth * 0.54;
             const eyeR = Math.max(2.6, ts * 0.155);
 
-            const localFoodAngle = Math.atan2(foodPy - hy, foodPx - hx) - angle;
+            const localFoodAngle = Math.atan2(foodVec.fdy, foodVec.fdx) - angle;
             const pupilShiftX = Math.cos(localFoodAngle) * (eyeR * 0.22);
             const pupilShiftY = Math.sin(localFoodAngle) * (eyeR * 0.22);
 
@@ -1938,12 +2026,31 @@
             if (count === 0) return;
 
             const rawPoints = [];
+            const ptsGrid = [];
             for (let i = 0; i < count; i++) {
                 const curr = snake[i];
                 const prev = prevSnake[i] || curr;
+                let dx = curr.x - prev.x;
+                let dy = curr.y - prev.y;
+                if (wrapWalls) {
+                    if (dx > gridSize / 2) dx -= gridSize;
+                    else if (dx < -gridSize / 2) dx += gridSize;
+                    if (dy > gridSize / 2) dy -= gridSize;
+                    else if (dy < -gridSize / 2) dy += gridSize;
+                }
+                let gx = prev.x + dx * interp;
+                let gy = prev.y + dy * interp;
+                if (wrapWalls && i > 0) {
+                    const ref = ptsGrid[i - 1];
+                    while (gx - ref.x > gridSize / 2) gx -= gridSize;
+                    while (gx - ref.x < -gridSize / 2) gx += gridSize;
+                    while (gy - ref.y > gridSize / 2) gy -= gridSize;
+                    while (gy - ref.y < -gridSize / 2) gy += gridSize;
+                }
+                ptsGrid.push({ x: gx, y: gy });
                 rawPoints.push({
-                    x: (prev.x + (curr.x - prev.x) * interp + 0.5) * ts,
-                    y: (prev.y + (curr.y - prev.y) * interp + 0.5) * ts
+                    x: (gx + 0.5) * ts,
+                    y: (gy + 0.5) * ts
                 });
             }
 
@@ -2064,108 +2171,6 @@
                 return Math.max(1.0, r + bulge);
             };
 
-            ctx.save();
-
-            for (let i = totalNodes - 1; i >= 0; i--) {
-                const node = undulatedSpine[i];
-                const r = getBodyRadius(node);
-                ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
-                ctx.beginPath();
-                ctx.arc(node.x + ts * 0.14, node.y + ts * 0.2, r * 1.06, 0, Math.PI * 2);
-                ctx.fill();
-            }
-
-            for (let i = totalNodes - 1; i >= 0; i--) {
-                const node = undulatedSpine[i];
-                const r = getBodyRadius(node);
-
-                const skinGrad = ctx.createRadialGradient(
-                    node.x - r * 0.28, node.y - r * 0.32, r * 0.08,
-                    node.x, node.y, r
-                );
-                skinGrad.addColorStop(0, '#b6a47e');
-                skinGrad.addColorStop(0.55, '#786747');
-                skinGrad.addColorStop(1, '#2b2416');
-
-                ctx.fillStyle = skinGrad;
-                ctx.beginPath();
-                ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
-                ctx.fill();
-            }
-
-            for (let i = totalNodes - 2; i >= 1; i--) {
-                const node = undulatedSpine[i];
-                const r = getBodyRadius(node);
-                if (r < 2.2) continue;
-
-                ctx.save();
-                ctx.translate(node.x, node.y);
-                ctx.rotate(node.angle);
-
-                const patternCycle = Math.sin((node.arcDist / (ts * 0.68)) * Math.PI);
-                const isDarkSaddle = patternCycle > 0.22 && node.progress > 0.05 && node.progress < 0.93;
-                const isCreamBorder = Math.abs(patternCycle - 0.22) < 0.18 && node.progress > 0.05 && node.progress < 0.93;
-
-                const rowOffsets = [-0.68, -0.35, 0, 0.35, 0.68];
-                const scaleLen = Math.max(2.0, r * 0.42);
-                const scaleWid = Math.max(1.5, r * 0.32);
-
-                for (let rowIdx = 0; rowIdx < rowOffsets.length; rowIdx++) {
-                    const latFactor = rowOffsets[rowIdx];
-                    const staggerX = (rowIdx % 2 === 0) ? 0 : scaleLen * 0.35;
-                    const sy = latFactor * r * 0.85;
-
-                    let baseColor, highlightColor;
-                    if (isDarkSaddle && Math.abs(latFactor) < 0.55) {
-                        baseColor = '#261e14';
-                        highlightColor = 'rgba(130, 108, 76, 0.45)';
-                    } else if (isCreamBorder && Math.abs(latFactor) < 0.65) {
-                        baseColor = '#cbb994';
-                        highlightColor = 'rgba(255, 248, 225, 0.55)';
-                    } else if (Math.abs(latFactor) > 0.55 && patternCycle < -0.35) {
-                        baseColor = '#33281b';
-                        highlightColor = 'rgba(145, 122, 88, 0.35)';
-                    } else {
-                        baseColor = Math.abs(latFactor) < 0.2 ? '#988662' : '#7a6949';
-                        highlightColor = 'rgba(235, 222, 192, 0.32)';
-                    }
-
-                    ctx.fillStyle = 'rgba(12, 9, 5, 0.55)';
-                    ctx.beginPath();
-                    ctx.moveTo(staggerX + scaleLen + 0.8, sy);
-                    ctx.lineTo(staggerX, sy - scaleWid);
-                    ctx.lineTo(staggerX - scaleLen * 0.7, sy);
-                    ctx.lineTo(staggerX, sy + scaleWid);
-                    ctx.closePath();
-                    ctx.fill();
-
-                    ctx.fillStyle = baseColor;
-                    ctx.beginPath();
-                    ctx.moveTo(staggerX + scaleLen, sy);
-                    ctx.lineTo(staggerX, sy - scaleWid * 0.92);
-                    ctx.lineTo(staggerX - scaleLen * 0.65, sy);
-                    ctx.lineTo(staggerX, sy + scaleWid * 0.92);
-                    ctx.closePath();
-                    ctx.fill();
-
-                    if (r > 4.5) {
-                        ctx.strokeStyle = highlightColor;
-                        ctx.lineWidth = 0.75;
-                        ctx.beginPath();
-                        ctx.moveTo(staggerX - scaleLen * 0.3, sy);
-                        ctx.lineTo(staggerX + scaleLen * 0.65, sy);
-                        ctx.stroke();
-                    }
-                }
-
-                ctx.fillStyle = 'rgba(255, 245, 220, 0.12)';
-                ctx.beginPath();
-                ctx.ellipse(0, -r * 0.22, r * 0.35, r * 0.28, 0, 0, Math.PI * 2);
-                ctx.fill();
-
-                ctx.restore();
-            }
-
             const headNode = undulatedSpine[0];
             const neckNode = undulatedSpine[Math.min(4, totalNodes - 1)];
             const targetAngle = Math.atan2(headNode.y - neckNode.y, headNode.x - neckNode.x);
@@ -2175,9 +2180,142 @@
             while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
             headAngle += angleDiff * 0.45;
 
-            drawHyperRealisticHead(headNode.x, headNode.y, headAngle, timestamp);
+            const foodVec = getFoodVectorFrom(headNode.x, headNode.y);
+            const nearThreshold = ts * 3.0;
+            const targetMouth = (state === 'PLAYING' && foodVec.dist < nearThreshold)
+                ? Math.max(0, 1 - foodVec.dist / nearThreshold)
+                : 0;
+            mouthOpenAmount += (targetMouth - mouthOpenAmount) * 0.26;
 
-            ctx.restore();
+            let oxMin = 0, oxMax = 0, oyMin = 0, oyMax = 0;
+            if (wrapWalls && logicalSize > 0) {
+                let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+                for (let i = 0; i < totalNodes; i++) {
+                    const n = undulatedSpine[i];
+                    if (n.x < minX) minX = n.x;
+                    if (n.x > maxX) maxX = n.x;
+                    if (n.y < minY) minY = n.y;
+                    if (n.y > maxY) maxY = n.y;
+                }
+                const margin = ts * 1.6;
+                oxMin = Math.ceil((-margin - maxX) / logicalSize);
+                oxMax = Math.floor((logicalSize + margin - minX) / logicalSize);
+                oyMin = Math.ceil((-margin - maxY) / logicalSize);
+                oyMax = Math.floor((logicalSize + margin - minY) / logicalSize);
+            }
+
+            for (let ox = oxMin; ox <= oxMax; ox++) {
+                for (let oy = oyMin; oy <= oyMax; oy++) {
+                    ctx.save();
+                    if (ox !== 0 || oy !== 0) {
+                        ctx.translate(ox * logicalSize, oy * logicalSize);
+                    }
+
+                    for (let i = totalNodes - 1; i >= 0; i--) {
+                        const node = undulatedSpine[i];
+                        const r = getBodyRadius(node);
+                        ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+                        ctx.beginPath();
+                        ctx.arc(node.x + ts * 0.14, node.y + ts * 0.2, r * 1.06, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+
+                    for (let i = totalNodes - 1; i >= 0; i--) {
+                        const node = undulatedSpine[i];
+                        const r = getBodyRadius(node);
+
+                        const skinGrad = ctx.createRadialGradient(
+                            node.x - r * 0.28, node.y - r * 0.32, r * 0.08,
+                            node.x, node.y, r
+                        );
+                        skinGrad.addColorStop(0, '#b6a47e');
+                        skinGrad.addColorStop(0.55, '#786747');
+                        skinGrad.addColorStop(1, '#2b2416');
+
+                        ctx.fillStyle = skinGrad;
+                        ctx.beginPath();
+                        ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+
+                    for (let i = totalNodes - 2; i >= 1; i--) {
+                        const node = undulatedSpine[i];
+                        const r = getBodyRadius(node);
+                        if (r < 2.2) continue;
+
+                        ctx.save();
+                        ctx.translate(node.x, node.y);
+                        ctx.rotate(node.angle);
+
+                        const patternCycle = Math.sin((node.arcDist / (ts * 0.68)) * Math.PI);
+                        const isDarkSaddle = patternCycle > 0.22 && node.progress > 0.05 && node.progress < 0.93;
+                        const isCreamBorder = Math.abs(patternCycle - 0.22) < 0.18 && node.progress > 0.05 && node.progress < 0.93;
+
+                        const rowOffsets = [-0.68, -0.35, 0, 0.35, 0.68];
+                        const scaleLen = Math.max(2.0, r * 0.42);
+                        const scaleWid = Math.max(1.5, r * 0.32);
+
+                        for (let rowIdx = 0; rowIdx < rowOffsets.length; rowIdx++) {
+                            const latFactor = rowOffsets[rowIdx];
+                            const staggerX = (rowIdx % 2 === 0) ? 0 : scaleLen * 0.35;
+                            const sy = latFactor * r * 0.85;
+
+                            let baseColor, highlightColor;
+                            if (isDarkSaddle && Math.abs(latFactor) < 0.55) {
+                                baseColor = '#261e14';
+                                highlightColor = 'rgba(130, 108, 76, 0.45)';
+                            } else if (isCreamBorder && Math.abs(latFactor) < 0.65) {
+                                baseColor = '#cbb994';
+                                highlightColor = 'rgba(255, 248, 225, 0.55)';
+                            } else if (Math.abs(latFactor) > 0.55 && patternCycle < -0.35) {
+                                baseColor = '#33281b';
+                                highlightColor = 'rgba(145, 122, 88, 0.35)';
+                            } else {
+                                baseColor = Math.abs(latFactor) < 0.2 ? '#988662' : '#7a6949';
+                                highlightColor = 'rgba(235, 222, 192, 0.32)';
+                            }
+
+                            ctx.fillStyle = 'rgba(12, 9, 5, 0.55)';
+                            ctx.beginPath();
+                            ctx.moveTo(staggerX + scaleLen + 0.8, sy);
+                            ctx.lineTo(staggerX, sy - scaleWid);
+                            ctx.lineTo(staggerX - scaleLen * 0.7, sy);
+                            ctx.lineTo(staggerX, sy + scaleWid);
+                            ctx.closePath();
+                            ctx.fill();
+
+                            ctx.fillStyle = baseColor;
+                            ctx.beginPath();
+                            ctx.moveTo(staggerX + scaleLen, sy);
+                            ctx.lineTo(staggerX, sy - scaleWid * 0.92);
+                            ctx.lineTo(staggerX - scaleLen * 0.65, sy);
+                            ctx.lineTo(staggerX, sy + scaleWid * 0.92);
+                            ctx.closePath();
+                            ctx.fill();
+
+                            if (r > 4.5) {
+                                ctx.strokeStyle = highlightColor;
+                                ctx.lineWidth = 0.75;
+                                ctx.beginPath();
+                                ctx.moveTo(staggerX - scaleLen * 0.3, sy);
+                                ctx.lineTo(staggerX + scaleLen * 0.65, sy);
+                                ctx.stroke();
+                            }
+                        }
+
+                        ctx.fillStyle = 'rgba(255, 245, 220, 0.12)';
+                        ctx.beginPath();
+                        ctx.ellipse(0, -r * 0.22, r * 0.35, r * 0.28, 0, 0, Math.PI * 2);
+                        ctx.fill();
+
+                        ctx.restore();
+                    }
+
+                    drawHyperRealisticHead(headNode.x, headNode.y, headAngle, timestamp, foodVec);
+
+                    ctx.restore();
+                }
+            }
         }
 
         function drawParticles() {
@@ -2269,6 +2407,8 @@
             sound.toggleMute();
             syncSoundBtn();
         });
+        solidWallBtn.addEventListener('click', () => setWallMode(false));
+        wrapWallBtn.addEventListener('click', () => setWallMode(true));
 
         startOV.btn.addEventListener('click', startGame);
         overOV.btn.addEventListener('click', startGame);
@@ -2295,6 +2435,7 @@
         overlay._tmExitFull = winCtrl.exitFullscreenIfNeeded;
 
         syncSoundBtn();
+        syncWallModeUI();
         resizeCanvas();
         resetGameData();
         setActiveKeyHandler(handleKey);
